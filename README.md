@@ -41,3 +41,5 @@ python -m http.server 8123
 แล้วเปิด http://localhost:8123 (ต้องเปิดผ่านเซิร์ฟเวอร์ เพราะใช้ ES modules)
 
 ใช้ [Three.js](https://threejs.org) r170 (MIT) เก็บไว้ใน `vendor/`
+
+ก่อน commit ที่แก้ `style.css` หรือไฟล์ใน `js/` ให้รัน `python bump.py` เพื่อเปลี่ยนเลขเวอร์ชันใน `index.html` เบราว์เซอร์จะได้โหลดไฟล์ใหม่ทันที

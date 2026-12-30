@@ -7,8 +7,15 @@
 <meta name="description" content="แบบจำลอง 3 มิติของป้อมยาม ถนนเข้าออก ไม้กั้น ฟุตบาท หลังคาเหล็ก และโค้งถนนหน้าหมู่บ้าน พร้อมตัววัดระดับความสูง">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
-<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<link rel="stylesheet" href="style.css?v=fed38d73">
+<script type="importmap">{"imports":{
+  "three":"./vendor/three.module.min.js",
+  "./js/designer.js":"./js/designer.js?v=fed38d73",
+  "./js/fill.js":"./js/fill.js?v=fed38d73",
+  "./js/ground.js":"./js/ground.js?v=fed38d73",
+  "./js/structures.js":"./js/structures.js?v=fed38d73",
+  "./js/textures.js":"./js/textures.js?v=fed38d73"
+}}</script>
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="ฉาก 3 มิติ คลิกเพื่อซูมเข้า คลิกขวาเพื่อซูมออก ลากเพื่อหมุน"></canvas>
@@ -50,6 +57,6 @@
   <div id="chart"></div>
   <p class="note">ระดับ ±0 คือผิวถนนใหญ่ชิดขอบทาง ตัวเลขประมาณจากภาพถ่าย ไม่ใช่ค่ารังวัด</p>
 </details>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js?v=fed38d73"></script>
 </body>
 </html>
