@@ -13,6 +13,8 @@ export function noise(x, y) {
 
 // ---------- แนวโค้งถนนใหญ่ ----------
 export const ROAD_W = 14.6, X_END = 62;
+export const LINE_IN = 1.15; // เส้นเหลืองเส้นใน ห่างแนวขอบทาง
+export const asphaltEnd = (x) => -18.3 + x * .12 + .25 * noise(x * .8, 8) + .08 * noise(x * 3, 6); // ขอบนอกสุดของแอสฟัลต์ในหมู่บ้าน
 // แนวขอบทางฝั่งหมู่บ้าน: โค้งพาราโบลา (R≈45 ม.) ซ้ายคลายเป็นทางตรงหลัง 26 ม. ขวาโค้งต่อเนื่อง
 export function K(x) {
   const lim = x < 0 ? 26 : 44, a = Math.abs(x);
@@ -177,7 +179,7 @@ export function buildGround() {
   re.forEach((p) => { const [x, z] = at(p, -.2 - .06 * noise(p.s * 3, 1)); ov.push([x, z]); });
   for (let x = 7.4; x > -7.4; x -= .25) ov.push([x, -12.3 + .3 * noise(x * .7, 3) + .1 * noise(x * 3, 5)]);
   le.reverse().forEach((p) => { const [x, z] = at(p, -.2 - .06 * noise(p.s * 3, 9)); ov.push([-x, z]); });
-  for (let x = -5; x < 5; x += .25) ov.push([x, oz0(x) + .25 * noise(x * .8, 8) + .08 * noise(x * 3, 6)]);
+  for (let x = -5; x < 5; x += .25) ov.push([x, asphaltEnd(x)]);
   area(ov, .6, oh, M.patch, 'แอสฟัลต์ปูทับ (หนา ~6 ซม.)', { uv: 2, skirt: .09 });
 
   // รอยต่อแผ่นคอนกรีต + คานคอนกรีตคั่นลายพัด
@@ -204,7 +206,7 @@ export function buildGround() {
     flush();
   };
   const L0 = G.children.length;
-  kline(1.15, .13, -X_END, -9.6); kline(1.15, .13, -8.2, 8.2); kline(1.15, .13, 9.6, X_END); kline(2.75, .13, -X_END, X_END);
+  kline(LINE_IN, .13, -X_END, -9.6); kline(LINE_IN, .13, -8.2, 8.2); kline(LINE_IN, .13, 9.6, X_END); kline(2.75, .13, -X_END, X_END);
   kline(7.2, .11, -X_END, X_END, true); kline(7.5, .11, -X_END, X_END, true); kline(ROAD_W - .6, .12, -X_END, X_END);
   G.children.slice(L0).forEach((mesh) => {
     const p = mesh.geometry.attributes.position;
@@ -299,7 +301,8 @@ export function buildGround() {
     }
     return best;
   }
-  return { G, sample, R, L, isl, at };
+  const base = (x, z) => z > PF ? roadH(x, z) + .008 : z < -12.2 ? oh(x, z) : roadH(x, z); // ผิวเดิมก่อนถม
+  return { G, sample, R, L, isl, at, area, M, base };
 }
 
 export function islandPath(hx, zf, zb, r) {

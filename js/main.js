@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { buildGround, K } from './ground.js';
 import { buildStructures } from './structures.js';
+import { createDesigner } from './designer.js';
 
 const $ = (id) => document.getElementById(id), V = (x, y, z) => new THREE.Vector3(x, y, z);
 const small = matchMedia('(max-width:820px)').matches, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -39,10 +40,14 @@ const tintMat = new THREE.ShaderMaterial({
     c*=.72+.28*abs(normalize(n).y*.6+normalize(n).z*.6); gl_FragColor=vec4(mix(c,c*.45,l*.8),1.); }`,
 });
 ground.G.children.forEach((m) => { m.userData.mat = m.material; });
-function tint(on) { ground.G.children.forEach((m) => { m.material = on ? tintMat : m.userData.mat; if (!m.userData.name && [0xd9ac45].includes(m.userData.mat.color?.getHex())) m.visible = !on; }); $('legend').hidden = !on; redraw(); }
+let tinted = false;
+function tint(on) { tinted = on; ground.G.children.forEach((m) => { if (m.userData.keep) return; m.material = on ? tintMat : m.userData.mat; if (!m.userData.name && [0xd9ac45].includes(m.userData.mat.color?.getHex())) m.visible = !on; }); $('legend').hidden = !on; redraw(); }
 
+// ของที่ย้ายได้ (กรวย รั้วล้อ รถ) ยกตามผิวที่ถม ส่วนเสา ตู้ไม้กั้น และเสากล้องอยู่ที่เดิม จึงเห็นว่าจมเท่าไร
+let design = null;
+const lift = (o) => { if (!design || o.parent !== S.parts.props) return 0; const { x, z } = o.position, s = ground.sample(x, z); return /ถม/.test(s?.name) ? design.fill.thick(x, z) : 0; };
 function setK(v) {
-  k = v; ground.G.scale.y = v; S.lifts.forEach(([o, y]) => { o.position.y = y * v; }); S.parts.roof.position.y = .16 * (v - 1);
+  k = v; ground.G.scale.y = v; S.lifts.forEach(([o, y]) => { o.position.y = (y + lift(o)) * v; }); S.parts.roof.position.y = .16 * (v - 1);
   $('kval').textContent = '×' + v; $('k').value = v; reshadow();
 }
 function setNight(on) {
@@ -79,7 +84,8 @@ const tags = [], cm = (y) => { const c = Math.round(y * 100); return (c > 0 ? '+
 const tag = (cls, html, pos, near) => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; $('labels').append(e); tags.push({ e, pos, near }); };
 feats.forEach((f, i) => tag('tag', `<b>${i + 1}</b>`, V(...f[3]), 90));
 const levels = [[-5, 5.2], [-5, -5], [-9.3, -4], [-9.3, 2.7], [5, -5], [9.3, -4], [-5, -14.8], [-5, -22], [-16, K(16) - 1.6], [18, K(18) - 1.6], [-13.4, -2.8], [-6, K(-6) + 7.3], [0, -8.4], [9.3, -11.8]];
-levels.forEach(([x, z]) => { const y = ground.sample(x, z)?.y ?? 0; tag('lvl', cm(y), V(x, y, z), 26); });
+levels.forEach(([x, z]) => { const y = ground.sample(x, z)?.y ?? 0; tag('lvl', cm(y), V(x, y, z), 26); tags.at(-1).xz = [x, z]; });
+const refreshLevels = () => tags.forEach((t) => { if (t.xz) { t.pos.y = ground.sample(...t.xz)?.y ?? 0; t.e.textContent = cm(t.pos.y); } });
 const v = V(0, 0, 0);
 function placeTags() {
   const on = $('lab').checked, w = innerWidth, h = innerHeight;
@@ -100,11 +106,26 @@ const cuts = [
 const color = (n) => /แอสฟัลต์/.test(n) ? '#6d7278' : /ลายพัด/.test(n) ? '#b98474' : /หญ้า|ตลิ่ง/.test(n) ? '#7d8a4c' : /น้ำ/.test(n) ? '#3f6f86' : /ส้ม/.test(n) ? '#d9925f' : /แดง/.test(n) ? '#8d2f36' : '#a8a292';
 const lineGeo = new THREE.BufferGeometry(), cutLine = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0xff2e63, depthTest: false, transparent: true })); cutLine.renderOrder = 9; scene.add(cutLine);
 const dot = new THREE.Mesh(new THREE.SphereGeometry(.13, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff2e63, depthTest: false, transparent: true })); dot.renderOrder = 10; dot.visible = false; scene.add(dot);
-let cur = 0, data = [];
+const bar = new THREE.Line(new THREE.BufferGeometry(), cutLine.material); bar.renderOrder = 9; bar.visible = false; scene.add(bar);
+let cur = 0, data = [], barZ = null;
 const tb = cuts.map((c, i) => btn($('tabs'), c.name, () => { showSection(i); $('section').open = true; }));
-function showSection(i) { cur = i; drawSection(); }
+const FILL = 3;
+tb.push(btn($('tabs'), 'ออกแบบการถม', () => { showSection(FILL); $('section').open = true; }));
+design = createDesigner(ground, S, {
+  onChange() { ground.G.children.forEach((m) => { if (tinted && m.userData.mat) m.material = tintMat; }); setK(k); refreshLevels(); if (cur === FILL) fillLine(); drawBar(); },
+  onActive(z) { barZ = z; drawBar(); },
+});
+$('section').append(design.el);
+function drawBar() { // เส้นขวางถนนใน 3D ตรงกับจุดที่กำลังแก้
+  bar.visible = barZ != null && cur === FILL && $('section').open; redraw(); if (!bar.visible) return;
+  const p = []; for (let x = -12; x <= 12; x += .1) { const s = ground.sample(x, barZ); if (s) p.push(x, s.y * k + .02, barZ); }
+  bar.geometry.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); bar.geometry.computeBoundingSphere();
+}
+function fillLine() { data = []; for (let z = 5.3; z > -18.6; z -= .05) { const s = ground.sample(-5, z); if (s) data.push({ x: -5, z, y: s.y }); } updateCut(); }
+function showSection(i) { cur = i; document.body.classList.toggle('filling', i === FILL); drawSection(); drawBar(); }
 function drawSection() {
   tb.forEach((b, i) => b.setAttribute('aria-pressed', i === cur));
+  if (cur === FILL) { design.draw(); fillLine(); return; }
   const c = cuts[cur], N = 620, W = Math.max(320, $('chart').clientWidth - 16 || 700), H = small ? 140 : 172, dir = Math.sign(c.to - c.from), len = Math.abs(c.to - c.from);
   data = []; for (let i = 0; i <= N; i++) { const u = c.from + (c.to - c.from) * i / N, [x, z] = c.at(u), s = ground.sample(x, z); if (s) data.push({ u, x, z, y: s.y, n: s.name }); }
   const lo = Math.min(...data.map((d) => d.y), -.12) - .08, hi = Math.max(...data.map((d) => d.y)) + .02, top = 44, bot = H - 22;
@@ -140,7 +161,7 @@ const ray = new THREE.Raycaster();
 function pick(e) {
   ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
   const o = ray.ray.origin, d = ray.ray.direction; if (d.y > -.002) return null;
-  let t = Math.max(0, (.75 * k - o.y) / d.y); const end = Math.min(120, (-1.6 * k - o.y) / d.y), st = .03 / Math.max(.15, -d.y);
+  let t = Math.max(0, (1.6 * k - o.y) / d.y); const end = Math.min(120, (-1.6 * k - o.y) / d.y), st = .03 / Math.max(.15, -d.y);
   for (; t < end; t += st) { const s = ground.sample(o.x + d.x * t, o.z + d.z * t); if (s && o.y + d.y * t <= s.y * k) return s; }
   return null;
 }
@@ -157,7 +178,8 @@ $('night').onchange = (e) => setNight(e.target.checked);
 $('roof').onchange = (e) => { S.parts.roof.visible = e.target.checked; reshadow(); };
 $('trees').onchange = (e) => { S.parts.trees.visible = e.target.checked; reshadow(); };
 $('lab').onchange = () => redraw();
-$('section').ontoggle = () => { if ($('section').open) drawSection(); else { cutLine.visible = false; redraw(); } };
+$('design').onclick = () => { $('section').open = true; showSection(FILL); fb.forEach((x) => x.setAttribute('aria-current', false)); go([-14.5, 7.5, 14], [1.5, small ? 0 : -3.5, -3.5]); if (small) $('panel').open = false; };
+$('section').ontoggle = () => { drawBar(); if ($('section').open) drawSection(); else { cutLine.visible = false; redraw(); } };
 let open = 0, goal = 0;
 $('gate').onclick = () => { goal = goal ? 0 : 1; $('gate').textContent = goal ? 'ลดไม้กั้น' : 'ยกไม้กั้น'; redraw(); };
 
@@ -180,5 +202,5 @@ function frame(now) {
 }
 const home = [[-15, 9.5, 21], [0, .8, -3]];
 camera.position.set(...home[0]); controls.target.set(...home[1]); if (camera.aspect && innerWidth < innerHeight) camera.position.multiplyScalar(1.5);
-resize(); setNight(false); $('load').remove(); requestAnimationFrame(frame);
-window.booth = { go, shots, feats, setNight, setK, tint, renderer, ground, camera, controls, S };
+resize(); setNight(false); design.apply(); $('load').remove(); requestAnimationFrame(frame);
+window.booth = { design, go, shots, feats, setNight, setK, tint, renderer, ground, camera, controls, S };

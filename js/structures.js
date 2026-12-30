@@ -281,5 +281,6 @@ export function buildStructures(ground) {
   // ================= คน 1.70 ม. เทียบสเกล =================
   { const skin = std(0xc79a78), c = std(0x2b3a55), g = grp(cyl(.075, .06, .8, c, -.09, .42, 0), cyl(.075, .06, .8, c, .09, .42, 0), new THREE.Mesh(new THREE.CapsuleGeometry(.155, .36, 6, 16).translate(0, 1.14, 0), std(0xdfe3e6)), cyl(.045, .04, .58, skin, -.23, 1.1, 0), cyl(.045, .04, .58, skin, .23, 1.1, 0)); const h = new THREE.Mesh(new THREE.SphereGeometry(.115, 16, 12), skin); h.position.y = 1.585; h.castShadow = true; g.add(h); put(g, -9.3, -.9, undefined, props); }
 
-  return { root, lifts, lights, emissive, arms, parts };
+  const marks = { roofF: zE[0] + .065, roofB: zE[1] - .2, colF: ZF, colB: ZB, boothF: BZ + 1.5, boothB: BZ - 1.5, islF: .25, islB: -10.15, barrier: -7.1, colBase: .14, floor: booth.position.y + .1, roofH: Y(ZB) - .1 };
+  return { root, lifts, lights, emissive, arms, parts, marks };
 }
