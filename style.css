@@ -66,5 +66,4 @@ output{font-variant-numeric:tabular-nums;font-weight:600}
  summary{padding:9px 14px}.note{display:none}#chart svg{height:140px}
 }
 .sw small{display:block;font-size:13px;color:var(--sub)}
-.sw small[hidden]{display:none}
 .sw:has(:disabled){cursor:default}

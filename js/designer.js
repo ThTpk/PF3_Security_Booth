@@ -10,11 +10,13 @@ export function createDesigner(ground, S, { onChange, onActive, onShow }) {
   ].map(([name, s]) => ({ name, s, t: 0 }));
   // ทุกจุดเป็นข้อมูลชุดเดียวกัน { s: ระยะ (ม.), t: ความหนา (ซม.) } เลื่อน เพิ่ม ลบได้เท่ากันหมด
   const start = (ts) => feature.map((f, i) => ({ s: f.s, t: ts ? ts[i] : 0 }));
-  let st = { pts: start(), kind: 'asphalt', flood: 30, water: false };
+  // ค่าเริ่มต้น (ซม.): ลาดขึ้นถึงแนวเสาหน้า ทรงระดับผ่านป้อม แล้วลาดลงให้เสมอปลายแอสฟัลต์
+  const DEFAULT = [0, 13, 18, 16, 16, 16, 15, 12, 0];
+  let st = { v: 2, pts: start(DEFAULT), kind: 'asphalt', flood: 30, water: false };
   try {
     const o = JSON.parse(localStorage.getItem(KEY)), ok = (v, hi) => typeof v === 'number' && v >= 0 && v <= hi;
     if (o && !o.pts && o.t?.length === feature.length) o.pts = [...start(o.t), ...(o.extra || [])]; // ค่าที่บันทึกจากเวอร์ชันก่อน
-    if (o?.pts?.length >= 2 && o.pts.every((p) => ok(p.s, LEN + .001) && ok(p.t, MAX)) && ok(o.flood, 150)) st = { pts: o.pts.map((p) => ({ s: p.s, t: p.t })), flood: o.flood, kind: o.kind === 'concrete' ? 'concrete' : 'asphalt', water: !!o.water };
+    if (o?.pts?.length >= 2 && o.pts.every((p) => ok(p.s, LEN + .001) && ok(p.t, MAX)) && ok(o.flood, 150)) st = { v: 2, pts: o.v !== 2 && o.pts.every((p) => !p.t) ? start(DEFAULT) : o.pts.map((p) => ({ s: p.s, t: p.t })), flood: o.flood, kind: o.kind === 'concrete' ? 'concrete' : 'asphalt', water: !!o.water };
   } catch { /* ไม่มีค่าที่บันทึกไว้ */ }
   let pts = st.pts, shown = true;
   const show = (on) => { if (on === shown) return; shown = on; fill.show(on); onShow(on); schedule(); }; // ซ่อนเฉพาะในฉาก 3D ค่าที่ออกแบบไม่หาย
@@ -35,10 +37,10 @@ export function createDesigner(ground, S, { onChange, onActive, onShow }) {
       <label>ระดับน้ำท่วมที่ต้องการกัน <input id="f-flood" type="number" min="0" max="150" step="1" inputmode="decimal"> ซม.</label>
       <label class="sw"><input id="f-water" type="checkbox"><span>แสดงน้ำใน 3D</span></label>
       <span class="grow"></span>
-      <button type="button" id="f-add">เพิ่มจุด</button><button type="button" id="f-del" disabled>ลบจุดที่เลือก</button><button type="button" id="f-demo">ใส่ค่าตัวอย่าง</button><button type="button" id="f-clear">ล้างค่า</button>
+      <button type="button" id="f-add">เพิ่มจุด</button><button type="button" id="f-del" disabled>ลบจุดที่เลือก</button><button type="button" id="f-demo">คืนค่าเริ่มต้น</button><button type="button" id="f-clear">ล้างค่า</button>
     </div>
     <div class="fscroll"><div id="f-chart"></div></div>
-    <p class="fhelp">คลิกบนแผนภาพเพื่อเพิ่มจุด ลากจุดขึ้น–ลงเพื่อปรับความหนา ลากซ้าย–ขวาเพื่อเลื่อนตำแหน่ง ช่วงก่อนจุดแรกและหลังจุดสุดท้ายจะไม่ถม</p>
+    <p class="fhelp"><strong>ปรับความหนาแต่ละจุดได้</strong> ค่าที่เห็นตอนแรกเป็นค่าเริ่มต้น ลากจุดหรือพิมพ์ในช่องด้านล่าง<br>คลิกบนแผนภาพเพื่อเพิ่มจุด ลากจุดขึ้น–ลงเพื่อปรับความหนา ลากซ้าย–ขวาเพื่อเลื่อนตำแหน่ง ช่วงก่อนจุดแรกและหลังจุดสุดท้ายจะไม่ถม</p>
     <div id="f-cards"></div>
     <div id="f-out" aria-live="polite"></div>`;
   const q = (s) => el.querySelector(s), esc = (v) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(0);
@@ -192,8 +194,7 @@ export function createDesigner(ground, S, { onChange, onActive, onShow }) {
   };
   q('#f-del').onclick = () => { if (active >= 0) remove(active); };
   q('#f-clear').onclick = () => { st.pts = start(); active = -1; onActive(null); rebuild(); cards(); schedule(); };
-  // ตัวอย่าง: ลาดขึ้นถึงแนวเสาหน้า ทรงระดับผ่านป้อม แล้วลาดลงให้เสมอปลายแอสฟัลต์
-  q('#f-demo').onclick = () => { st.pts = start([0, 13, 18, 16, 16, 16, 15, 12, 0]); active = -1; onActive(null); rebuild(); cards(); schedule(); };
+  q('#f-demo').onclick = () => { st.pts = start(DEFAULT); active = -1; onActive(null); rebuild(); cards(); schedule(); };
 
   rebuild(); cards();
   return { el, fill, apply, draw, show, get any() { return pts.some((p) => p.t > 0); }, get points() { return pts; } };

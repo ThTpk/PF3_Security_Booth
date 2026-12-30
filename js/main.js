@@ -103,7 +103,8 @@ const cuts = [
   { name: 'ข–ข′ ตามเลนเข้า', from: -20.5, to: 26, at: (u) => [-5, -u], marks: [[-19, 'ฝั่งตรงข้าม'], [-11.8, 'กลางถนนใหญ่'], [-4.8, 'ริมถนน'], [5, 'สันประตู'], [14.8, 'แอสฟัลต์ปูทับ'], [22, 'ถนนใน']] },
   { name: 'ค–ค′ ขวางโค้งถนน', from: 17, to: -14, at: cut3, marks: [[16.2, 'ทางเท้าตรงข้าม'], [7.3, 'กลางถนน'], [.25, 'ริมถนน'], [-1.5, 'เนินหญ้า'], [-3.4, 'กำแพง'], [-8.8, 'คูน้ำ']] },
 ];
-const color = (n) => /แอสฟัลต์/.test(n) ? '#6d7278' : /ลายพัด/.test(n) ? '#b98474' : /หญ้า|ตลิ่ง/.test(n) ? '#7d8a4c' : /น้ำ/.test(n) ? '#3f6f86' : /ส้ม/.test(n) ? '#d9925f' : /แดง/.test(n) ? '#8d2f36' : '#a8a292';
+const kind = (n) => n.replace(/ หนา .*/, ''); // ผิวถมที่หนาต่างกันนับเป็นผืนเดียว
+const color = (n) => /ผิวที่ถม/.test(n) ? '#4f5464' : /แอสฟัลต์/.test(n) ? '#6d7278' : /ลายพัด/.test(n) ? '#b98474' : /หญ้า|ตลิ่ง/.test(n) ? '#7d8a4c' : /น้ำ/.test(n) ? '#3f6f86' : /ส้ม/.test(n) ? '#d9925f' : /แดง/.test(n) ? '#8d2f36' : '#a8a292';
 const lineGeo = new THREE.BufferGeometry(), cutLine = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0xff2e63, depthTest: false, transparent: true })); cutLine.renderOrder = 9; scene.add(cutLine);
 const dot = new THREE.Mesh(new THREE.SphereGeometry(.13, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff2e63, depthTest: false, transparent: true })); dot.renderOrder = 10; dot.visible = false; scene.add(dot);
 const bar = new THREE.Line(new THREE.BufferGeometry(), cutLine.material); bar.renderOrder = 9; bar.visible = false; scene.add(bar);
@@ -113,7 +114,7 @@ const FILL = 3;
 tb.push(btn($('tabs'), 'ออกแบบการถม', () => { showSection(FILL); $('section').open = true; }));
 design = createDesigner(ground, S, {
   onShow(on) { $('showfill').checked = on; },
-  onChange() { $('showfill').disabled = !design.any; $('fillnote').hidden = design.any; ground.G.children.forEach((m) => { if (tinted && m.userData.mat) m.material = tintMat; }); setK(k); refreshLevels(); if (cur === FILL) fillLine(); drawBar(); },
+  onChange() { $('showfill').disabled = !design.any; $('fillnote').textContent = design.any ? 'ปรับความหนาแต่ละจุดได้' : 'ยังไม่ได้ใส่ความหนา'; ground.G.children.forEach((m) => { if (tinted && m.userData.mat) m.material = tintMat; }); setK(k); refreshLevels(); if (cur === FILL) fillLine(); else drawSection(); drawBar(); },
   onActive(z) { barZ = z; drawBar(); },
 });
 $('section').append(design.el);
@@ -132,7 +133,7 @@ function drawSection() {
   const lo = Math.min(...data.map((d) => d.y), -.12) - .08, hi = Math.max(...data.map((d) => d.y)) + .02, top = 44, bot = H - 22;
   const X = (u) => 8 + (u - c.from) * dir / len * (W - 16), Y = (y) => bot - (y - lo) / (hi - lo) * (bot - top), ve = ((bot - top) / (hi - lo)) / ((W - 16) / len);
   let s = '', run = [data[0]];
-  for (let i = 1; i <= data.length; i++) { const d = data[i]; if (!d || d.n !== run[0].n) { if (d) run.push(d); s += `<path d="M${X(run[0].u)},${bot} ${run.map((p) => `L${X(p.u).toFixed(1)},${Y(p.y).toFixed(1)}`).join(' ')} L${X(run.at(-1).u)},${bot}Z" fill="${color(run[0].n)}"/>`; run = d ? [d] : []; } else run.push(d); }
+  for (let i = 1; i <= data.length; i++) { const d = data[i]; if (!d || kind(d.n) !== kind(run[0].n)) { if (d) run.push(d); s += `<path d="M${X(run[0].u)},${bot} ${run.map((p) => `L${X(p.u).toFixed(1)},${Y(p.y).toFixed(1)}`).join(' ')} L${X(run.at(-1).u)},${bot}Z" fill="${color(run[0].n)}"/>`; run = d ? [d] : []; } else run.push(d); }
   s += `<path d="${data.map((p, i) => `${i ? 'L' : 'M'}${X(p.u).toFixed(1)},${Y(p.y).toFixed(1)}`).join('')}" fill="none" stroke="var(--ink)" stroke-width="1.5"/><line x1="8" x2="${W - 8}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--ink)" stroke-dasharray="3 4" opacity=".55"/>`;
   c.marks.forEach(([u, t], i) => {
     const [x, z] = c.at(u), y = ground.sample(x, z)?.y ?? 0, px = X(u), row = W < 620 && i % 2 ? 1 : 0, a = px < 50 ? 'start' : px > W - 50 ? 'end' : 'middle';
