@@ -196,6 +196,6 @@ export function createDesigner(ground, S, { onChange, onActive, onShow }) {
   q('#f-clear').onclick = () => { st.pts = start(); active = -1; onActive(null); rebuild(); cards(); schedule(); };
   q('#f-demo').onclick = () => { st.pts = start(DEFAULT); active = -1; onActive(null); rebuild(); cards(); schedule(); };
 
-  rebuild(); cards();
+  rebuild(); cards(); shown = false; fill.show(false); // เปิดเว็บมาเห็นพื้นเดิมก่อน เปิดผิวถมได้ที่เมนูการแสดงผล
   return { el, fill, apply, draw, show, get any() { return pts.some((p) => p.t > 0); }, get points() { return pts; } };
 }
