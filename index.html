@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ป้อมยามทางเข้าหมู่บ้าน — แบบจำลอง 3D</title>
+<meta name="description" content="แบบจำลอง 3 มิติของป้อมยาม ถนนเข้าออก ไม้กั้น ฟุตบาท หลังคาเหล็ก และโค้งถนนหน้าหมู่บ้าน พร้อมตัววัดระดับความสูง">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="ฉาก 3 มิติ ลากเพื่อหมุน เลื่อนล้อเพื่อซูม"></canvas>
+<div id="labels" aria-hidden="true"></div>
+<div id="tip" hidden></div>
+<p id="load">กำลังสร้างฉาก…</p>
+
+<details id="panel" open>
+  <summary><h1>ป้อมยามทางเข้าหมู่บ้าน</h1></summary>
+  <div class="body">
+    <nav id="feats" aria-label="จุดสำคัญ"></nav>
+    <div class="group">
+      <h2>ความสูงของพื้น</h2>
+      <label class="range"><span>ขยายสเกลแนวตั้ง</span><output id="kval">×1</output><input id="k" type="range" min="1" max="5" step="0.5" value="1"></label>
+      <label class="sw"><input type="checkbox" id="tint"><span>ระบายสีตามระดับ</span></label>
+      <div id="legend" hidden><i></i><div><span>−1.2 ม.</span><span>0</span><span>+20 ซม.</span><span>+50 ซม.</span></div><p>เส้นชั้นความสูงทุก 5 ซม.</p></div>
+    </div>
+    <div class="group">
+      <h2>การแสดงผล</h2>
+      <label class="sw"><input type="checkbox" id="night"><span>กลางคืน (ตามภาพถ่าย)</span></label>
+      <label class="sw"><input type="checkbox" id="roof" checked><span>หลังคา</span></label>
+      <label class="sw"><input type="checkbox" id="trees" checked><span>ต้นไม้</span></label>
+      <label class="sw"><input type="checkbox" id="lab" checked><span>ป้ายหมายเลขและระดับ</span></label>
+      <button id="gate" type="button">ยกไม้กั้น</button>
+    </div>
+    <div class="group">
+      <h2>มุมเดียวกับภาพถ่าย</h2>
+      <div id="shots"></div>
+    </div>
+  </div>
+</details>
+
+<details id="section" open>
+  <summary><h2>รูปตัดระดับพื้น</h2></summary>
+  <div class="tabs" id="tabs"></div>
+  <div id="chart"></div>
+  <p class="note">ระดับ ±0 คือผิวถนนใหญ่ชิดขอบทาง ตัวเลขประมาณจากภาพถ่าย ไม่ใช่ค่ารังวัด</p>
+</details>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
