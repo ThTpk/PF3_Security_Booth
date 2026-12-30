@@ -49,7 +49,7 @@ output{font-variant-numeric:tabular-nums;font-weight:600}
 #fill input[type=number],#fill select{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--sub);border-radius:5px;padding:3px 6px;width:64px;font-variant-numeric:tabular-nums}#fill select{width:auto}
 .fbar button,.x{font:inherit;color:var(--blue);background:none;border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}.fbar button:hover,.x:hover{background:var(--soft)}
 .x{padding:0 6px;font-size:12px;margin-left:auto}
-.fscroll{overflow-x:auto}#f-chart svg{display:block}
+.fscroll{overflow-x:auto}#f-chart svg{display:block;cursor:crosshair}
 #f-chart text{font:500 12px Anuphan,Tahoma,sans-serif;fill:var(--ink)}#f-chart .s{fill:var(--sub);font-weight:400}#f-chart .h{paint-order:stroke;stroke:var(--paper);stroke-width:4px}#f-chart .big{font-size:15px;font-weight:600}
 .hd{cursor:ns-resize;touch-action:none}.hd text{pointer-events:none}
 .fhelp{margin:2px 0 6px;font-size:13px;color:var(--sub)}

@@ -31,7 +31,7 @@ export function createDesigner(ground, S, { onChange, onActive }) {
       <button type="button" id="f-add">เพิ่มจุด</button><button type="button" id="f-demo">ใส่ค่าตัวอย่าง</button><button type="button" id="f-clear">ล้างค่า</button>
     </div>
     <div class="fscroll"><div id="f-chart"></div></div>
-    <p class="fhelp">ลากจุดขึ้น–ลง หรือพิมพ์ความหนาที่จะเทในช่องด้านล่าง</p>
+    <p class="fhelp">คลิกบนแผนภาพตรงระดับที่ต้องการได้เลย คลิกใกล้จุดเดิมจะปรับจุดนั้น คลิกที่อื่นจะเพิ่มจุดใหม่ หรือลากจุด หรือพิมพ์ค่าในช่องด้านล่าง</p>
     <div id="f-cards"></div>
     <div id="f-out" aria-live="polite"></div>`;
   const q = (s) => el.querySelector(s), esc = (v) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(0);
@@ -81,8 +81,36 @@ export function createDesigner(ground, S, { onChange, onActive }) {
     if (drag) { const p = pts[drag.i], x = Math.min(W - 60, Math.max(L + 60, X(p.s))); g += `<text class="h big" x="${x}" y="${Math.max(62, Y(fill.baseAt(p.s) + p.t / 100) - 18)}" text-anchor="middle">เทหนา ${p.t} ซม.</text>`; }
     q('#f-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:${W}px;height:${H}px" role="img" aria-label="รูปตัดการถมตามแนวเข้าออก">${g}</svg>`;
   }
+  // ---------- คลิกบนแผนภาพเพื่อใส่ความสูง ----------
+  const NEAR = 14; // ระยะ (พิกเซล) ที่ถือว่าคลิกจุดเดิม
+  function spot(e) { // แปลงตำแหน่งเมาส์เป็นระยะและความหนา
+    const svg = q('#f-chart svg'), r = svg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, { W, L, Rr, top, bot, hi, lo } = geo;
+    if (x < L - NEAR || x > W - Rr + NEAR || y < top - 6 || y > bot + 2) return null;
+    const X = (s) => L + s / LEN * (W - L - Rr), i = pts.reduce((a, p, j) => Math.abs(X(p.s) - x) < Math.abs(X(pts[a].s) - x) ? j : a, 0), hit = Math.abs(X(pts[i].s) - x) <= NEAR;
+    const s = hit ? pts[i].s : Math.min(LEN - .1, Math.max(.1, Math.round((x - L) / (W - L - Rr) * LEN * 10) / 10));
+    const level = lo + (bot - y) / (bot - top) * (hi - lo), t = Math.min(MAX, Math.max(0, Math.round((level - fill.baseAt(s)) * 100)));
+    return { i: hit ? i : -1, s, t, x: X(s), y: bot - (fill.baseAt(s) + t / 100 - lo) / (hi - lo) * (bot - top) };
+  }
+  function place(e) {
+    const p = spot(e); if (!p) return -1;
+    let i = p.i; if (i < 0) { const n = { s: p.s, t: p.t }; st.extra.push(n); rebuild(); cards(); i = pts.findIndex((q2) => q2.e === n); } else { setT(pts[i], p.t); el.querySelectorAll('.ph')[i].value = pts[i].t; }
+    setActive(i); schedule(); return i;
+  }
+  const unghost = () => q('#ghost')?.remove();
+  let touch = false, onHandle = false;
+  q('#f-chart').addEventListener('pointermove', (e) => { // แสดงค่าก่อนคลิก
+    unghost(); if (drag || e.pointerType === 'touch' || e.target.closest('.hd')) return; const p = spot(e); if (!p) return;
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'), tx = Math.min(geo.W - 90, Math.max(geo.L + 80, p.x)); g.id = 'ghost'; g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `<line x1="${p.x}" x2="${p.x}" y1="${geo.top}" y2="${geo.bot}" stroke="#ff2e63" stroke-dasharray="3 3"/><circle cx="${p.x}" cy="${p.y}" r="7" fill="none" stroke="#ff2e63" stroke-width="2"/><text class="h big" x="${tx}" y="${Math.max(62, p.y - 16)}" text-anchor="middle">${p.i < 0 ? `จุดใหม่ ${p.s.toFixed(1)} ม.` : `จุด ${p.i + 1}`} เทหนา ${p.t} ซม.</text>`;
+    q('#f-chart svg').append(g);
+  });
+  q('#f-chart').addEventListener('pointerleave', unghost);
+  // นิ้วสัมผัสใช้ click เพื่อให้ยังปัดเลื่อนแผนภาพได้
+  q('#f-chart').addEventListener('click', (e) => { if (touch && !onHandle) place(e); });
   q('#f-chart').addEventListener('pointerdown', (e) => {
-    const h = e.target.closest('.hd'); if (!h || e.button) return; e.preventDefault();
+    const h = e.target.closest('.hd'); touch = e.pointerType === 'touch'; onHandle = !!h; if (e.button) return;
+    if (!h) { if (touch) return; e.preventDefault(); const i = place(e); if (i >= 0) drag = { i, y: e.clientY, t: pts[i].t, id: e.pointerId }; return; }
+    e.preventDefault();
     drag = { i: +h.dataset.i, y: e.clientY, t: pts[h.dataset.i].t, id: e.pointerId }; setActive(drag.i); draw();
   });
   addEventListener('pointermove', (e) => { if (!drag || e.pointerId !== drag.id) return; setT(pts[drag.i], Math.round(drag.t + (drag.y - e.clientY) / (geo.bot - geo.top) * (geo.hi - geo.lo) * 100)); const n = el.querySelectorAll('.ph')[drag.i]; n.value = pts[drag.i].t; schedule(); });
