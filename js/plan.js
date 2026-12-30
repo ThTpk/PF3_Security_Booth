@@ -1,6 +1,6 @@
 // ภาพมุมบนสำหรับกำหนดขอบเขตการถม ด้านหน้าและด้านหลังป้อม
 // จุดเก็บเป็น { x: ตำแหน่งขวางถนน (ม.), d: ระยะที่ร่นเข้าจากแนวเดิม (ม.) } ค่าติดลบคือขยายออก
-import { K, offK, LINE_IN } from './ground.js';
+import { offK, LINE_IN, asphaltEnd } from './ground.js';
 import { limitZ, XE, EXT, MIN } from './fill.js';
 
 const NS = 'http://www.w3.org/2000/svg', NEAR = 14, HB = 8.4;
@@ -14,7 +14,7 @@ export function createPlan({ front, ground, fill, M, pts: get, change, onSelect 
   el.innerHTML = `<div class="fbar"><span class="grow"><strong>คลิกบนภาพเพื่อกำหนดขอบเขต</strong> คลิกใกล้จุดเดิมจะย้ายจุดนั้น คลิกที่อื่นจะเพิ่มจุด ลากจุดได้ทุกทิศ</span>
     <button type="button" data-a="add">เพิ่มจุด</button><button type="button" data-a="del" disabled>ลบจุดที่เลือก</button><button type="button" data-a="reset">คืนค่าเริ่มต้น</button></div>
     <div class="fscroll"><div class="plan"></div></div>
-    <p class="fhelp">${front ? 'แนวไกลสุดห่างเส้นเหลือง 20 ซม. ปรับร่นเข้าหาหลังคาได้' : `เส้นประคือขอบแอสฟัลต์เดิม ปรับร่นเข้าหรือขยายออกได้อีก ${EXT} ม.`} ความหนาจะไล่ระดับตามขอบเขตใหม่ให้เอง</p><div class="cards"></div>`;
+    <p class="fhelp">${front ? 'แนวไกลสุดห่างเส้นเหลือง 20 ซม. ปรับร่นเข้าหาหลังคาได้' : `ค่าเริ่มต้นเป็นแนวตรงขนานหลังคา เส้นประคือขอบแอสฟัลต์เดิม ปรับร่นเข้าหรือขยายออกได้อีก ${EXT} ม.`} ความหนาจะไล่ระดับตามขอบเขตใหม่ให้เอง</p><div class="cards"></div>`;
   const q = (s) => el.querySelector(s), box = q('.plan'), del = q('[data-a=del]');
   let active = -1, drag = null, geo = null, touch = false, onHandle = false;
   const sort = () => get().sort((a, b) => a.x - b.x);
@@ -53,7 +53,7 @@ export function createPlan({ front, ground, fill, M, pts: get, change, onSelect 
     g += `<rect x="${X(-9.4)}" y="${front ? top : Y(roof)}" width="${18.8 * k}" height="${.9 * k}" fill="var(--roof)"/><text x="${X(0)}" y="${(front ? top : Y(roof)) + .45 * k + 4}" text-anchor="middle" style="fill:var(--paper)">แนวหลังคาด้าน${side}ป้อม</text>`;
     const yT = Math.floor(front ? 6 : 11);
     for (let y = 1; y <= yT; y++) g += `<line x1="${L}" x2="${W - R}" y1="${Y(zAt(y))}" y2="${Y(zAt(y))}" stroke="var(--ink)" stroke-opacity=".13"/>`;
-    g += `<polyline points="${P(xs.map((x) => [x, limitZ(front, x)]))}" fill="none" stroke="var(--ink)" stroke-width="1.2" stroke-dasharray="5 4"/><polyline points="${P(fill.edge(front))}" fill="none" stroke="#ff2e63" stroke-width="2.5"/>`;
+    g += `<polyline points="${P((front ? xs : xs.filter((x) => Math.abs(x) < 5.6)).map((x) => [x, front ? limitZ(true, x) : asphaltEnd(x)]))}" fill="none" stroke="var(--ink)" stroke-width="1.2" stroke-dasharray="5 4"/><polyline points="${P(fill.edge(front))}" fill="none" stroke="#ff2e63" stroke-width="2.5"/>`;
     g += `<text class="h" x="${X(0)}" y="${front ? bot - 8 : top + 16}" text-anchor="middle">${front ? 'ถนนหน้าหมู่บ้าน' : 'ในหมู่บ้าน'}</text></g>`;
     for (let y = 0; y <= yT; y += front ? 1 : 2) g += `<text class="s" x="${L - 6}" y="${Y(zAt(y)) + 4}" text-anchor="end">${y}</text>`;
     for (let u = 0; u <= 2 * half; u += 2) g += `<text class="s" x="${X(u - half)}" y="${bot + 15}" text-anchor="middle">${u}</text>`;
