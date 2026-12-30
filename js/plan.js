@@ -1,20 +1,20 @@
 // ภาพมุมบนสำหรับกำหนดขอบเขตการถม ด้านหน้าและด้านหลังป้อม
 // จุดเก็บเป็น { x: ตำแหน่งขวางถนน (ม.), d: ระยะที่ร่นเข้าจากแนวเดิม (ม.) } ค่าติดลบคือขยายออก
 import { offK, LINE_IN, asphaltEnd } from './ground.js';
-import { limitZ, XE, EXT, MIN } from './fill.js';
+import { limitZ, extOf, XE, EXT, MIN } from './fill.js';
 
 const NS = 'http://www.w3.org/2000/svg', NEAR = 14, HB = 8.4;
-export const planDefault = (front) => (front ? [-12, -8, -4, 0, 4, 8, 12] : [-5.5, -2.7, 0, 2.7, 5.5]).map((x) => ({ x, d: 0 }));
+export const planDefault = (front) => (front ? [-15, -10, -5, 0, 5, 10, 15] : [-5.5, -2.7, 0, 2.7, 5.5]).map((x) => ({ x, d: 0 }));
 
 export function createPlan({ front, ground, fill, M, pts: get, change, onSelect }) {
   const el = document.createElement('div'), half = front ? XE : HB, roof = front ? M.roofF : M.roofB, sg = front ? 1 : -1;
   const maxY = (x) => (limitZ(front, x) - roof) * sg, yOf = (p) => maxY(p.x) - p.d, zAt = (y) => roof + sg * y; // y = ระยะจากแนวขอบหลังคา
-  const clampY = (x, y) => Math.min(maxY(x) + (front ? 0 : EXT), Math.max(MIN, y)), setY = (p, y) => { p.d = maxY(p.x) - clampY(p.x, y); if (Math.abs(p.d) < .03) p.d = 0; };
+  const clampY = (x, y) => Math.min(maxY(x) + extOf(front, x), Math.max(MIN, y)), setY = (p, y) => { p.d = maxY(p.x) - clampY(p.x, y); if (Math.abs(p.d) < .03) p.d = 0; };
   const side = front ? 'หน้า' : 'หลัง';
   el.innerHTML = `<div class="fbar"><span class="grow"><strong>คลิกบนภาพเพื่อกำหนดขอบเขต</strong> คลิกใกล้จุดเดิมจะย้ายจุดนั้น คลิกที่อื่นจะเพิ่มจุด ลากจุดได้ทุกทิศ</span>
     <button type="button" data-a="add">เพิ่มจุด</button><button type="button" data-a="del" disabled>ลบจุดที่เลือก</button><button type="button" data-a="reset">คืนค่าเริ่มต้น</button></div>
     <div class="fscroll"><div class="plan"></div></div>
-    <p class="fhelp">${front ? 'แนวไกลสุดห่างเส้นเหลือง 20 ซม. ปรับร่นเข้าหาหลังคาได้' : `ค่าเริ่มต้นเป็นแนวตรงขนานหลังคา เส้นประคือขอบแอสฟัลต์เดิม ปรับร่นเข้าหรือขยายออกได้อีก ${EXT} ม.`} ความหนาจะไล่ระดับตามขอบเขตใหม่ให้เอง</p><div class="cards"></div>`;
+    <p class="fhelp">${front ? 'ค่าเริ่มต้นโค้งห่างเส้นเหลือง 20 ซม. แล้วต่อไปชนฟุตบาททั้งสองข้าง ปรับร่นเข้าหาหลังคาได้ ไกลสุดห่างเส้นเหลือง 20 ซม.' : `ค่าเริ่มต้นเป็นแนวตรงขนานหลังคา เส้นประคือขอบแอสฟัลต์เดิม ปรับร่นเข้าหรือขยายออกได้อีก ${EXT} ม.`} ความหนาจะไล่ระดับตามขอบเขตใหม่ให้เอง</p><div class="cards"></div>`;
   const q = (s) => el.querySelector(s), box = q('.plan'), del = q('[data-a=del]');
   let active = -1, drag = null, geo = null, touch = false, onHandle = false;
   const sort = () => get().sort((a, b) => a.x - b.x);

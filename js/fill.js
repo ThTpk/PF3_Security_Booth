@@ -7,17 +7,24 @@ const GAP = LINE_IN - .065 - .2;                 // เส้นเหลือ�
 const start = (x) => K(x) + GAP * Math.hypot(1, x / 45);
 // A, B = แนวขอบหลังคาหน้า/หลัง ช่วงระหว่างนั้นตรงกับตำแหน่งจริง ส่วนหัวท้ายยืดหดตามขอบเขตที่กำหนด
 const A = 2.2, B = -10.6, Z0 = start(0), BACK = -20, LEN0 = Z0 - BACK; // BACK = แนวตรงขนานหลังคา ห่างแนวหลังคาหลัง 9.5 ม. คลุมขอบแอสฟัลต์เดิม และเหลือระยะลาดลงอย่างน้อย 1 ม.
-export const XE = 12.4, EXT = 2, MIN = .3, SMAX = LEN0 + EXT + .5;  // EXT = ขยายขอบเขตด้านหลังออกได้, MIN = ห่างแนวหลังคาอย่างน้อย
+export const XE = 15.4, EXT = 2, MIN = .3, SMAX = LEN0 + EXT + .5;  // EXT = ขยายขอบเขตด้านหลังออกได้, MIN = ห่างแนวหลังคาอย่างน้อย
 export let LEN = LEN0;                            // ความยาวแกน s เพิ่มขึ้นเมื่อขยายขอบเขตด้านหลัง
 export const zOf = (s) => Z0 - s, sOfZ = (z) => Z0 - z;
-export const limitZ = (front, x) => front ? start(x) : BACK;
+// แนวเริ่มต้นด้านหน้า: ห่างเส้นเหลือง 20 ซม. แล้วโค้งต่อออกไปชนขอบฟุตบาทที่ราว ±15.4 ม.
+const XC = 10.4, ZE = 6.72, frontZ = (x) => {
+  const a = Math.abs(x); if (a <= XC) return start(x);
+  const w = XE - XC, t = (a - XC) / w, z = start(XC), m = (start(XC) - start(XC - .02)) / .02 * w; if (t >= 1) return ZE;
+  return (2 * t ** 3 - 3 * t * t + 1) * z + (t ** 3 - 2 * t * t + t) * m + (3 * t * t - 2 * t ** 3) * ZE;
+};
+export const limitZ = (front, x) => front ? frontZ(x) : BACK;
+export const extOf = (front, x) => front ? start(x) - frontZ(x) : EXT; // ขยายพ้นแนวเริ่มต้นได้อีกเท่าไร ด้านหน้าไม่เกินแนวห่างเส้นเหลือง 20 ซม.
 let ins = [[{ x: 0, d: 0 }], [{ x: 0, d: 0 }]];   // ระยะร่น [หน้า, หลัง]
 const inset = (a, x) => {
   if (x <= a[0].x) return a[0].d;
   for (let i = 1; i < a.length; i++) if (x <= a[i].x) return a[i - 1].d + (a[i].d - a[i - 1].d) * (x - a[i - 1].x) / Math.max(1e-6, a[i].x - a[i - 1].x);
   return a.at(-1).d;
 };
-const zF = (x) => Math.max(A + MIN, start(x) - inset(ins[0], x)), zB = (x) => Math.min(B - MIN + .05, BACK + inset(ins[1], x));
+const zF = (x) => Math.max(A + MIN, Math.min(start(x), frontZ(x) - inset(ins[0], x))), zB = (x) => Math.min(B - MIN + .05, BACK + inset(ins[1], x));
 export function sOf(x, z) {
   if (z > A) return Z0 - (A + (z - A) * (zF(0) - A) / (zF(x) - A));
   if (z < B) return Z0 - (B + (z - B) * (zB(0) - B) / (zB(x) - B));
@@ -31,7 +38,7 @@ export function createFill(ground) {
     for (let i = 1; i < pts.length; i++) if (s <= pts[i].s + 1e-6) { const a = pts[i - 1], b = pts[i], d = b.s - a.s; return d < 1e-6 ? b.t : a.t + (b.t - a.t) * Math.max(0, s - a.s) / d; }
     return pts.at(-1).t;
   };
-  const side = (x) => 1 - smooth(10.6, XE, Math.abs(x)); // ลบชายให้เสมอถนนที่หัวมุมทั้งสอง
+  const side = (x) => 1 - smooth(XE - 1, XE, Math.abs(x)); // ลบชายให้เสมอถนนที่ปลายสุดทั้งสองข้าง
   const thick = (x, z) => z > zF(x) + .004 || z < zB(x) - .004 ? 0 : profile(sOf(x, z)) * side(x);
   // ส่วนที่ขยายพ้นขอบแอสฟัลต์เดิม (หนา ~6 ซม.) ปรับพื้นเป็นลิ่มให้ลาดเสมอถนนคอนกรีตที่ขอบใหม่
   const wedge = (x, z) => { const e = asphaltEnd(x), b = zB(x); return z < e - .02 && e - b > .05 ? ground.over(x, z) * Math.min(1, Math.max(0, (z - b) / (e - b))) : 0; };
@@ -54,7 +61,7 @@ export function createFill(ground) {
     for (const m of [...meshes, rim]) if (m) { ground.G.remove(m); m.geometry.dispose(); }
     meshes = []; const rims = [];
     for (const m of [1, -1]) {
-      const f = (x) => zF(m * x), b = (x) => zB(m * x), k = (m > 0 ? ground.R : ground.L).filter((p) => p.z > -30 && p.x < 14).map((p) => ground.at(p, .1)); // เรียงจากในหมู่บ้านออกมาถนนใหญ่
+      const f = (x) => zF(m * x), b = (x) => zB(m * x), k = (m > 0 ? ground.R : ground.L).filter((p) => p.z > -30 && p.x < XE + 1.6).map((p) => ground.at(p, .1)); // เรียงจากในหมู่บ้านออกมาถนนใหญ่
       const lo = k.findIndex(([x, z]) => z >= b(x)); let hi = k.length - 1; while (k[hi][0] > XE || k[hi][1] > f(k[hi][0])) hi--;
       const last = lo ? cross(k[lo - 1], k[lo], b) : k[0], n = k[hi + 1], kerbZ = (x) => { for (let i = 1; i < k.length; i++) if (k[i][0] >= x && k[i][1] > A) return k[i - 1][1] + (k[i][1] - k[i - 1][1]) * Math.max(0, x - k[i - 1][0]) / Math.max(1e-6, k[i][0] - k[i - 1][0]); return -99; };
       const atXE = n[0] > XE && n[1] <= f(XE) + .5 && kerbZ(XE) < f(XE), first = atXE ? [XE, kerbZ(XE)] : cross(k[hi], n, f), xe = Math.min(XE, first[0]);

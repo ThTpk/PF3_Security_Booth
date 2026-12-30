@@ -116,7 +116,7 @@ design = createDesigner(ground, S, {
   onShow(on) { $('showfill').checked = on; },
   onChange() { $('showfill').disabled = !design.any; $('fillnote').textContent = design.any ? 'ปรับความหนาแต่ละจุดได้' : 'ยังไม่ได้ใส่ความหนา'; ground.G.children.forEach((m) => { if (tinted && m.userData.mat) m.material = tintMat; }); setK(k); refreshLevels(); if (cur === FILL) fillLine(); else drawSection(); drawBar(); },
   onActive(z) { barZ = z; drawBar(); },
-  onView(i) { if (i === 1) go([0, 17, 13.5], [0, 0, 9.5]); else if (i === 2) go([0, 24, -9.5], [0, 0, -13.5]); },
+  onView(i) { if (i === 1) go([0, 20, 13.5], [0, 0, 9.5]); else if (i === 2) go([0, 24, -9.5], [0, 0, -13.5]); },
 });
 $('section').append(design.el);
 function drawBar() { // เส้นขวางถนนใน 3D ตรงกับจุดที่กำลังแก้
