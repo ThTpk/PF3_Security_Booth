@@ -142,10 +142,12 @@ export function createDesigner(ground, S, { onChange, onActive, onShow, onView }
     q('#f-chart svg').append(g);
   });
   q('#f-chart').addEventListener('pointerleave', unghost);
+  q('#f-chart').addEventListener('touchstart', (e) => { if (e.target.closest('.hd')) e.preventDefault(); }, { passive: false }); // ลากจุดบน iPad โดยหน้าไม่เลื่อนตาม
   // นิ้วสัมผัสใช้ click เพื่อให้ยังปัดเลื่อนแผนภาพได้
   q('#f-chart').addEventListener('click', (e) => { if (touch && !onHandle) place(e); });
   q('#f-chart').addEventListener('pointerdown', (e) => {
     const h = e.target.closest('.hd'); touch = e.pointerType === 'touch'; onHandle = !!h; if (e.button) return;
+    if (h && touch) e.currentTarget.setPointerCapture(e.pointerId); // กราฟวาดใหม่ระหว่างลาก จึงให้กรอบเป็นผู้รับนิ้วแทนจุด
     if (!h) { if (touch) return; e.preventDefault(); const i = place(e); if (i >= 0) grab(i, e); return; }
     e.preventDefault();
     grab(+h.dataset.i, e); setActive(drag.i); draw();

@@ -80,9 +80,11 @@ export function createPlan({ front, ground, fill, M, pts: get, change, onSelect 
     g.innerHTML = `<circle cx="${s.px}" cy="${s.py}" r="7" fill="none" stroke="#ff2e63" stroke-width="2"/>` + label(s.px, s.py, `${s.i < 0 ? 'จุดใหม่' : `จุด ${s.i + 1}`} จากหลังคา ${s.y.toFixed(2)} ม.`); box.firstChild.append(g);
   });
   box.addEventListener('pointerleave', unghost);
+  box.addEventListener('touchstart', (e) => { if (e.target.closest('.hd')) e.preventDefault(); }, { passive: false });
   box.addEventListener('click', (e) => { if (touch && !onHandle) place(e); });
   box.addEventListener('pointerdown', (e) => {
     const h = e.target.closest('.hd'); touch = e.pointerType === 'touch'; onHandle = !!h; if (e.button || (!h && touch)) return; e.preventDefault();
+    if (h && touch) box.setPointerCapture(e.pointerId);
     if (h) { grab(+h.dataset.i, e); select(drag.i); draw(); } else { const i = place(e); if (i >= 0) grab(i, e); }
   });
   addEventListener('pointermove', (e) => {

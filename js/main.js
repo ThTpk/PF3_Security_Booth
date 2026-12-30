@@ -5,7 +5,8 @@ import { buildStructures } from './structures.js';
 import { createDesigner } from './designer.js';
 
 const $ = (id) => document.getElementById(id), V = (x, y, z) => new THREE.Vector3(x, y, z);
-const small = matchMedia('(max-width:820px)').matches, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const narrow = matchMedia('(max-width:820px)'); let small = narrow.matches; narrow.onchange = () => { small = narrow.matches; }; // เปลี่ยนเมื่อหมุนจอ
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 if (small) { $('panel').open = false; $('section').open = false; }
 await Promise.race([document.fonts?.load('600 40px Anuphan', 'นิติบุคคล'), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
 
@@ -209,6 +210,44 @@ addEventListener('pointerup', (e) => {
 });
 $('view').addEventListener('pointerleave', () => { $('tip').hidden = true; pend = null; });
 
+// ---------- ปุ่มควบคุมมุมมอง (ใช้นิ้วได้) ----------
+let held = null, panMode = false; // held = ปุ่มที่กดค้างอยู่ แตะสั้น ๆ จะขยับหนึ่งช่วง
+function hold(b) {
+  const a = b.dataset.hold; fly = null; $('tip').hidden = true; camera.updateMatrixWorld(); let c = null;
+  if (a === 'in' || a === 'out') { // ซูมเข้าหาสิ่งที่เห็นอยู่กลางพื้นที่ว่าง
+    ray.near = 0; ray.far = Infinity; ray.setFromCamera(freeCentre() || new THREE.Vector2(0, 0), camera); const h = ray.intersectObjects(hitList(), false)[0]; c = h && h.distance < 1.3 * camera.position.distanceTo(controls.target) ? h.point : controls.target.clone(); // ถ้ากลางจอเป็นท้องฟ้าหรือของไกล ใช้จุดหมุนเดิม
+  }
+  if (a === 'in') views.push([camera.position.clone(), controls.target.clone(), camera.fov]); else views.length = 0;
+  held = { b, a, c, t: 0, on: true }; b.classList.add('on'); redraw();
+}
+function release() { if (held) held.on = false; }
+function drive(dt) {
+  const { a, c } = held, P = camera.position, T = controls.target; held.t += dt;
+  if (a === 'in' || a === 'out') {
+    const d = P.distanceTo(c), want = a === 'in' ? Math.min(d, Math.max(1, d * Math.exp(-1.5 * dt))) : d * Math.exp(1.5 * dt), f = d > .01 ? want / d : 1;
+    if (a === 'in' || want < controls.maxDistance) { const l = P.distanceTo(T); P.sub(c).multiplyScalar(f).add(c); T.copy(P).addScaledVector(camera.getWorldDirection(V(0, 0, 0)), Math.max(1, l * f)); }
+  } else {
+    const x = a === 'right' ? 1 : a === 'left' ? -1 : 0, y = a === 'up' ? 1 : a === 'down' ? -1 : 0, o = P.clone().sub(T);
+    if (panMode) { // เลื่อนไปตามพื้น
+      const r = V(1, 0, 0).applyQuaternion(camera.quaternion).setY(0).normalize(), s = Math.min(40, Math.max(3, o.length())) * .8 * dt, m = r.clone().multiplyScalar(x * s).addScaledVector(V(0, 1, 0).cross(r), y * s);
+      if (T.clone().add(m).setY(0).length() < 60) { P.add(m); T.add(m); }
+    } else { const s = new THREE.Spherical().setFromVector3(o); s.theta += x * .9 * dt; s.phi = Math.min(controls.maxPolarAngle, Math.max(.02, s.phi - y * .9 * dt)); P.copy(T).add(o.setFromSpherical(s)); }
+  }
+  if (!held.on && held.t >= .26) { held.b.classList.remove('on'); held = null; }
+  redraw();
+}
+const padMore = (on) => { $('pad').classList.toggle('open', on); $('padmore').setAttribute('aria-expanded', on); };
+const padNames = () => { $('padmode').textContent = panMode ? 'เลื่อน' : 'หมุน'; $('padmode').setAttribute('aria-label', panMode ? 'ลูกศรใช้เลื่อนอยู่ กดเพื่อเปลี่ยนเป็นหมุน' : 'ลูกศรใช้หมุนอยู่ กดเพื่อเปลี่ยนเป็นเลื่อน'); for (const [k, n] of [['up', 'ขึ้น'], ['down', 'ลง'], ['left', 'ซ้าย'], ['right', 'ขวา']]) { const b = $('pad').querySelector(`[data-hold=${k}]`), w = panMode ? { up: 'เดินหน้า', down: 'ถอยหลัง' }[k] || 'เลื่อน' + n : 'หมุน' + n; b.setAttribute('aria-label', w); b.title = w; } };
+const taps = { home: () => go(...home), back: () => zoomOut(), top: () => go([0, 40, -2.9], [0, 0, -3]), front: () => go([0, 3, 17], [0, 1.6, -3], camera.aspect < .8 ? 82 : 62), mode: () => { panMode = !panMode; padNames(); }, more: () => padMore(!$('pad').classList.contains('open')) };
+$('pad').querySelectorAll('[data-tap]').forEach((b) => { b.onclick = () => taps[b.dataset.tap](); });
+$('pad').querySelectorAll('[data-hold]').forEach((b) => {
+  b.onpointerdown = (e) => { if (e.button) return; if (held) held.b.classList.remove('on'); hold(b); b.setPointerCapture(e.pointerId); };
+  b.onpointerup = b.onpointercancel = b.onlostpointercapture = release;
+  b.onclick = (e) => { if (!e.detail) { if (held) held.b.classList.remove('on'); hold(b); release(); } }; // กดจากแป้นพิมพ์หรือโปรแกรมอ่านจอ
+});
+$('pad').addEventListener('contextmenu', (e) => e.preventDefault()); addEventListener('blur', release);
+padNames(); padMore(innerWidth > 640);
+
 // ---------- ปุ่มควบคุม ----------
 $('k').oninput = (e) => { setK(+e.target.value); updateCut(); };
 $('tint').onchange = (e) => tint(e.target.checked);
@@ -228,11 +267,12 @@ addEventListener('resize', resize); controls.addEventListener('change', () => re
 
 let last = performance.now();
 function frame(now) {
-  requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now;
+  requestAnimationFrame(frame); const gap = (now - last) / 1000, dt = Math.min(.05, gap); last = now;
   if (fly) {
     const t = Math.min(1, (now - fly.s) / fly.d), e = t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
     camera.position.lerpVectors(fly.p0, fly.P, e); controls.target.lerpVectors(fly.t0, fly.T, e); camera.fov = fly.f0 + (fly.fov - fly.f0) * e; camera.updateProjectionMatrix(); if (t >= 1) { const f = fly.after; fly = null; if (f) { camera.lookAt(controls.target); camera.updateMatrixWorld(); f(); } } redraw();
   }
+  if (held) drive(Math.min(.2, gap));
   if (open !== goal) { const s = calm ? 1 : dt / 1.6; open = goal > open ? Math.min(goal, open + s) : Math.max(goal, open - s); const e = open * open * (3 - 2 * open); S.arms.forEach((a) => { a.rotation.z = e * 1.48; }); reshadow(); }
   controls.update(); if (dirty <= 0) return; dirty--;
   // กันกล้องจมใต้พื้น

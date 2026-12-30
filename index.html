@@ -7,15 +7,15 @@
 <meta name="description" content="แบบจำลอง 3 มิติของป้อมยาม ถนนเข้าออก ไม้กั้น ฟุตบาท หลังคาเหล็ก และโค้งถนนหน้าหมู่บ้าน พร้อมตัววัดระดับความสูง">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=870ad14a">
+<link rel="stylesheet" href="style.css?v=873aa52c">
 <script type="importmap">{"imports":{
   "three":"./vendor/three.module.min.js",
-  "./js/designer.js":"./js/designer.js?v=870ad14a",
-  "./js/fill.js":"./js/fill.js?v=870ad14a",
-  "./js/ground.js":"./js/ground.js?v=870ad14a",
-  "./js/plan.js":"./js/plan.js?v=870ad14a",
-  "./js/structures.js":"./js/structures.js?v=870ad14a",
-  "./js/textures.js":"./js/textures.js?v=870ad14a"
+  "./js/designer.js":"./js/designer.js?v=873aa52c",
+  "./js/fill.js":"./js/fill.js?v=873aa52c",
+  "./js/ground.js":"./js/ground.js?v=873aa52c",
+  "./js/plan.js":"./js/plan.js?v=873aa52c",
+  "./js/structures.js":"./js/structures.js?v=873aa52c",
+  "./js/textures.js":"./js/textures.js?v=873aa52c"
 }}</script>
 </head>
 <body>
@@ -29,7 +29,7 @@
   <div class="body">
     <nav id="feats" aria-label="จุดสำคัญ"></nav>
     <p class="hint">คลิกเพื่อซูมเข้าตรงจุดนั้น คลิกขวาเพื่อซูมออก<br>ลากเพื่อหมุน ลากปุ่มขวาเพื่อเลื่อน</p>
-    <p class="hint touch">แตะเพื่อซูมเข้าตรงจุดนั้น หุบสองนิ้วเพื่อซูมออก</p>
+    <p class="hint touch">แตะเพื่อซูมเข้าตรงจุดนั้น ลากนิ้วเดียวเพื่อหมุน<br>กางหรือหุบสองนิ้วเพื่อซูม ลากสองนิ้วเพื่อเลื่อน<br>หรือใช้ปุ่มควบคุมมุมบนขวา</p>
     <button id="design" type="button">ออกแบบการถมกันน้ำท่วม</button>
     <div class="group">
       <h2>ความสูงของพื้น</h2>
@@ -56,12 +56,31 @@
   </div>
 </details>
 
+<div id="pad" role="group" aria-label="ควบคุมมุมมอง">
+  <div id="dpad">
+    <button type="button" data-tap="home" aria-label="กลับมุมเริ่มต้น" title="กลับมุมเริ่มต้น"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9"/></svg></button>
+    <button type="button" data-hold="up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14.5 12 8.5l6 6"/></svg></button>
+    <button type="button" data-tap="back" aria-label="ย้อนมุมก่อนหน้า" title="ย้อนมุมก่อนหน้า"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4.5 10.5 9 15M5 10.5h9a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button type="button" data-hold="left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg></button>
+    <button type="button" data-tap="mode" id="padmode">หมุน</button>
+    <button type="button" data-hold="right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button>
+    <button type="button" data-tap="top" aria-label="มองจากด้านบน" title="มองจากด้านบน">บน</button>
+    <button type="button" data-hold="down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg></button>
+    <button type="button" data-tap="front" aria-label="มองจากด้านหน้า" title="มองจากด้านหน้า">หน้า</button>
+  </div>
+  <div id="zpad">
+    <button type="button" data-hold="in" aria-label="ซูมเข้า" title="ซูมเข้า"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button type="button" data-hold="out" aria-label="ซูมออก" title="ซูมออก"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+    <button type="button" data-tap="more" id="padmore" aria-controls="dpad" aria-label="ปุ่มหมุนและเลื่อน" title="ปุ่มหมุนและเลื่อน"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg></button>
+  </div>
+</div>
+
 <details id="section" open>
   <summary><h2>รูปตัดระดับพื้น</h2></summary>
   <div class="tabs" id="tabs"></div>
   <div id="chart"></div>
   <p class="note">ระดับ ±0 คือผิวถนนใหญ่ชิดขอบทาง ตัวเลขประมาณจากภาพถ่าย ไม่ใช่ค่ารังวัด</p>
 </details>
-<script type="module" src="js/main.js?v=870ad14a"></script>
+<script type="module" src="js/main.js?v=873aa52c"></script>
 </body>
 </html>
