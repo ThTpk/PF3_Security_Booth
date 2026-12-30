@@ -1,37 +1,53 @@
 // เครื่องมือออกแบบความสูงการถม: รูปตัดที่ลากจุดได้ + ช่องกรอกตัวเลข + ผลตรวจ
-import { createFill, LEN, zOf, sOfZ, sOf } from './fill.js';
+import { createFill, LEN, SMAX, EXT, zOf, sOfZ, sOf } from './fill.js';
+import { asphaltEnd } from './ground.js';
+import { createPlan, planDefault } from './plan.js';
 
 const KEY = 'booth-fill-v1', MAX = 100;
-export function createDesigner(ground, S, { onChange, onActive, onShow }) {
+export function createDesigner(ground, S, { onChange, onActive, onShow, onView }) {
   const fill = createFill(ground), M = S.marks, el = document.createElement('div'); el.id = 'fill';
   const feature = [
     ['เริ่มถม (ห่างเส้นเหลือง 20 ซม.)', 0], ['แนวขอบหลังคาด้านหน้า', sOfZ(M.roofF)], ['ฐานเสาหน้า', sOfZ(M.colF)], ['ขอบป้อมด้านหน้า', sOfZ(M.boothF)], ['ขอบป้อมด้านหลัง', sOfZ(M.boothB)],
     ['ฐานเสาหลัง', sOfZ(M.colB)], ['แนวขอบหลังคาด้านหลัง', sOfZ(M.roofB)], ['รอยต่อลายพัด–แอสฟัลต์', sOfZ(-12.3)], ['ขอบนอกสุดของแอสฟัลต์', LEN],
   ].map(([name, s]) => ({ name, s, t: 0 }));
+  function syncEnds() { // ชื่อจุดหัวท้ายเลื่อนตามขอบเขตที่กำหนด
+    feature[0].s = fill.sF; feature[0].name = fill.sF < .05 ? 'เริ่มถม (ห่างเส้นเหลือง 20 ซม.)' : 'ขอบเขตด้านหน้า'; feature[8].s = fill.sB; feature[8].name = Math.abs(fill.sB - sOfZ(asphaltEnd(0))) < .05 ? 'ขอบนอกสุดของแอสฟัลต์' : 'ขอบเขตด้านหลัง';
+    const j = sOfZ(-12.3); feature[7].s = j < fill.sB - .2 ? j : (feature[6].s + fill.sB) / 2;
+  }
   // ทุกจุดเป็นข้อมูลชุดเดียวกัน { s: ระยะ (ม.), t: ความหนา (ซม.) } เลื่อน เพิ่ม ลบได้เท่ากันหมด
   const start = (ts) => feature.map((f, i) => ({ s: f.s, t: ts ? ts[i] : 0 }));
   // ค่าเริ่มต้น (ซม.): ลาดขึ้นถึงแนวเสาหน้า ทรงระดับผ่านป้อม แล้วลาดลงให้เสมอปลายแอสฟัลต์
   const DEFAULT = [0, 13, 18, 16, 16, 16, 15, 12, 0];
-  let st = { v: 2, pts: start(DEFAULT), kind: 'asphalt', flood: 30, water: false };
+  let st = { v: 2, pts: start(DEFAULT), kind: 'asphalt', flood: 30, water: false, front: planDefault(true), back: planDefault(false) };
+  const edgeOk = (a, lo) => Array.isArray(a) && a.length >= 2 && a.every((p) => Math.abs(p?.x) <= 12.4 && p.d >= lo - .01 && p.d < 12) && a.map((p) => ({ x: p.x, d: p.d }));
   try {
     const o = JSON.parse(localStorage.getItem(KEY)), ok = (v, hi) => typeof v === 'number' && v >= 0 && v <= hi;
     if (o && !o.pts && o.t?.length === feature.length) o.pts = [...start(o.t), ...(o.extra || [])]; // ค่าที่บันทึกจากเวอร์ชันก่อน
-    if (o?.pts?.length >= 2 && o.pts.every((p) => ok(p.s, LEN + .001) && ok(p.t, MAX)) && ok(o.flood, 150)) st = { v: 2, pts: o.v !== 2 && o.pts.every((p) => !p.t) ? start(DEFAULT) : o.pts.map((p) => ({ s: p.s, t: p.t })), flood: o.flood, kind: o.kind === 'concrete' ? 'concrete' : 'asphalt', water: !!o.water };
+    if (o?.pts?.length >= 2 && o.pts.every((p) => ok(p.s, SMAX) && ok(p.t, MAX)) && ok(o.flood, 150)) st = { v: 2, pts: o.v !== 2 && o.pts.every((p) => !p.t) ? start(DEFAULT) : o.pts.map((p) => ({ s: p.s, t: p.t })), flood: o.flood, kind: o.kind === 'concrete' ? 'concrete' : 'asphalt', water: !!o.water, front: edgeOk(o.front, 0) || st.front, back: edgeOk(o.back, -EXT) || st.back };
   } catch { /* ไม่มีค่าที่บันทึกไว้ */ }
+  fill.setBounds(st.front, st.back); syncEnds();
   let pts = st.pts, shown = true;
   const show = (on) => { if (on === shown) return; shown = on; fill.show(on); onShow(on); schedule(); }; // ซ่อนเฉพาะในฉาก 3D ค่าที่ออกแบบไม่หาย
   const rebuild = () => { show(true); pts = st.pts.sort((a, b) => a.s - b.s); };
   const nameOf = (p) => feature.find((f) => Math.abs(f.s - p.s) < .051)?.name || 'จุดกำหนดเอง';
   const setT = (p, v) => { show(true); p.t = Math.min(MAX, Math.max(0, Math.round(v * 2) / 2)); };
-  const GAPS = .1, clampS = (i, v) => Math.min((pts[i + 1]?.s ?? LEN + GAPS) - GAPS, Math.max((pts[i - 1]?.s ?? -GAPS) + GAPS, v)); // ไม่ข้ามจุดข้างเคียง
+  const GAPS = .1, clampS = (i, v) => Math.min((pts[i + 1]?.s ?? fill.sB + GAPS) - GAPS, Math.max((pts[i - 1]?.s ?? fill.sF - GAPS) + GAPS, v)); // ไม่ข้ามจุดข้างเคียง
   function remove(i) { if (pts.length <= 2) return; st.pts.splice(i, 1); active = -1; onActive(null); rebuild(); cards(); schedule(); }
 
   // แนวขอบฟุตบาท (ขอบบนของคันหิน) ตามแกน s
-  const kerb = ground.L.filter((p) => p.x < 12.3).map((p) => ({ s: sOf(-p.x, p.z), y: p.h + p.rise })).filter((p) => p.s >= 0 && p.s <= LEN).sort((a, b) => a.s - b.s);
+  let kerb; const kerbs = () => { kerb = ground.L.filter((p) => p.x < 12.3).map((p) => ({ s: sOf(-p.x, p.z), y: p.h + p.rise })).filter((p) => p.s >= 0 && p.s <= LEN).sort((a, b) => a.s - b.s); }; kerbs();
   const kerbAt = (s) => kerb.reduce((a, b) => Math.abs(b.s - s) < Math.abs(a.s - s) ? b : a).y;
   const walkCrest = Math.max(...kerb.map((k) => k.y));
 
+  // เปลี่ยนขอบเขต: จุดความหนาช่วงนอกแนวหลังคายืดหดตาม ความลาดจึงยังจบที่ขอบใหม่
+  function bounds() {
+    show(true); const a0 = fill.sF, b0 = fill.sB, sa = feature[1].s, sb = feature[6].s; fill.setBounds(st.front, st.back); syncEnds();
+    for (const p of pts) p.s = p.s < sa ? sa - (sa - p.s) * (sa - fill.sF) / (sa - a0) : p.s > sb ? sb + (p.s - sb) * (fill.sB - sb) / (b0 - sb) : p.s;
+    kerbs(); cards(); syncDel();
+  }
+  let moved = false; const change = () => { moved = true; schedule(); };
   el.innerHTML = `
+    <div class="tabs ftabs"><button type="button">ความหนา (รูปตัด)</button><button type="button">ขอบเขตด้านหน้า</button><button type="button">ขอบเขตด้านหลัง</button></div><div id="f-prof">
     <div class="fbar">
       <label>วัสดุ <select id="f-kind"><option value="asphalt">แอสฟัลต์</option><option value="concrete">คอนกรีต</option></select></label>
       <label>ระดับน้ำท่วมที่ต้องการกัน <input id="f-flood" type="number" min="0" max="150" step="1" inputmode="decimal"> ซม.</label>
@@ -41,32 +57,33 @@ export function createDesigner(ground, S, { onChange, onActive, onShow }) {
     </div>
     <div class="fscroll"><div id="f-chart"></div></div>
     <p class="fhelp"><strong>ปรับความหนาแต่ละจุดได้</strong> ค่าที่เห็นตอนแรกเป็นค่าเริ่มต้น ลากจุดหรือพิมพ์ในช่องด้านล่าง<br>คลิกบนแผนภาพเพื่อเพิ่มจุด ลากจุดขึ้น–ลงเพื่อปรับความหนา ลากซ้าย–ขวาเพื่อเลื่อนตำแหน่ง ช่วงก่อนจุดแรกและหลังจุดสุดท้ายจะไม่ถม</p>
-    <div id="f-cards"></div>
+    <div id="f-cards" class="cards"></div></div><div id="f-plan"></div>
     <div id="f-out" aria-live="polite"></div>`;
   const q = (s) => el.querySelector(s), esc = (v) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(0);
   q('#f-kind').value = st.kind; q('#f-flood').value = st.flood; q('#f-water').checked = st.water;
 
   let active = -1;
-  const setActive = (i) => { active = i; onActive(i < 0 ? null : zOf(pts[i].s)); el.querySelectorAll('.pt').forEach((c, j) => c.classList.toggle('on', j === i)); syncDel(); };
+  const setActive = (i) => { active = i; onActive(i < 0 ? null : zOf(pts[i].s)); q('#f-prof').querySelectorAll('.pt').forEach((c, j) => c.classList.toggle('on', j === i)); syncDel(); };
   const syncDel = () => { const b = q('#f-del'); b.disabled = active < 0 || pts.length <= 2; b.textContent = active < 0 ? 'ลบจุดที่เลือก' : `ลบจุดที่ ${active + 1}`; };
   function cards() {
     q('#f-cards').innerHTML = pts.map((p, i) => `<div class="pt"><div class="pn"><b>${i + 1}</b><span class="nm">${nameOf(p)}</span><button type="button" class="x" data-i="${i}" aria-label="ลบจุดที่ ${i + 1}" ${pts.length <= 2 ? 'disabled' : ''}>ลบ</button></div>
-      <div class="pd"><label>ระยะ <input class="ps" data-i="${i}" type="number" min="0" max="${LEN.toFixed(1)}" step="0.1" inputmode="decimal" value="${p.s.toFixed(1)}"> ม.</label></div>
+      <div class="pd"><label>ระยะ <input class="ps" data-i="${i}" type="number" min="${fill.sF.toFixed(1)}" max="${fill.sB.toFixed(1)}" step="0.1" inputmode="decimal" value="${p.s.toFixed(1)}"> ม.</label></div>
       <label>เทหนา <input class="ph" data-i="${i}" type="number" min="0" max="${MAX}" step="0.5" inputmode="decimal" value="${p.t}"> ซม.</label><div class="pr"></div></div>`).join('');
-    el.querySelectorAll('.pt').forEach((c, i) => { c.onpointerenter = () => { setActive(i); draw(); }; c.onfocusin = () => { setActive(i); draw(); }; });
+    q('#f-prof').querySelectorAll('.pt').forEach((c, i) => { c.onpointerenter = () => { setActive(i); draw(); }; c.onfocusin = () => { setActive(i); draw(); }; });
     el.querySelectorAll('.ph').forEach((n) => { n.oninput = () => { if (n.value !== '') { setT(pts[n.dataset.i], +n.value); schedule(); } }; n.onchange = () => { n.value = pts[n.dataset.i].t; }; });
     el.querySelectorAll('.ps').forEach((n) => { n.onchange = () => { // พิมพ์ระยะข้ามจุดอื่นได้ ระบบเรียงลำดับให้
-      const p = pts[n.dataset.i], v = Math.min(LEN, Math.max(0, +n.value)); if (n.value === '' || pts.some((o) => o !== p && Math.abs(o.s - v) < .05)) { n.value = p.s.toFixed(1); return; }
+      const p = pts[n.dataset.i], v = Math.min(fill.sB, Math.max(fill.sF, +n.value)); if (n.value === '' || pts.some((o) => o !== p && Math.abs(o.s - v) < .05)) { n.value = p.s.toFixed(1); return; }
       const old = pts.indexOf(p); p.s = v; rebuild(); const i = pts.indexOf(p); if (i !== old) { cards(); el.querySelectorAll('.ps')[i].focus(); } else n.value = v.toFixed(1); setActive(i); schedule();
     }; });
-    el.querySelectorAll('.x').forEach((n) => { n.onclick = () => remove(+n.dataset.i); });
+    q('#f-prof').querySelectorAll('.x').forEach((n) => { n.onclick = () => remove(+n.dataset.i); });
     syncDel();
   }
 
   // ---------- รูปตัด ----------
-  let geo = null, drag = null, res = { vol: 0, area: 0 };
+  let view = 0, geo = null, drag = null, res = { vol: 0, area: 0 };
   const lvl = (s) => fill.baseAt(s) + fill.profile(s);
   function draw() {
+    if (view) { plans[view - 1].draw(); return; }
     const W = Math.max(680, q('.fscroll').clientWidth || 900), H = 268, L = 44, Rr = 14, top = 66, bot = H - 36;
     const peak = Math.max(...pts.map((p) => fill.baseAt(p.s) + p.t / 100)), hi = drag ? geo.hi : Math.max(.62, peak + .12, st.flood / 100 + .08), lo = -.08;
     const X = (s) => L + s / LEN * (W - L - Rr), Y = (y) => bot - (y - lo) / (hi - lo) * (bot - top); geo = { W, H, L, Rr, top, bot, hi, lo };
@@ -101,7 +118,7 @@ export function createDesigner(ground, S, { onChange, onActive, onShow }) {
     const svg = q('#f-chart svg'), r = svg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, { W, L, Rr, top, bot, hi, lo } = geo;
     if (x < L - NEAR || x > W - Rr + NEAR || y < top - 6 || y > bot + 2) return null;
     const X = (s) => L + s / LEN * (W - L - Rr), i = pts.reduce((a, p, j) => Math.abs(X(p.s) - x) < Math.abs(X(pts[a].s) - x) ? j : a, 0), hit = Math.abs(X(pts[i].s) - x) <= NEAR;
-    const s = hit ? pts[i].s : Math.min(LEN, Math.max(0, Math.round((x - L) / (W - L - Rr) * LEN * 10) / 10));
+    const s = hit ? pts[i].s : Math.min(fill.sB, Math.max(fill.sF, Math.round((x - L) / (W - L - Rr) * LEN * 10) / 10));
     const level = lo + (bot - y) / (bot - top) * (hi - lo), t = Math.min(MAX, Math.max(0, Math.round((level - fill.baseAt(s)) * 100)));
     return { i: hit ? i : -1, s, t, x: X(s), y: bot - (fill.baseAt(s) + t / 100 - lo) / (hi - lo) * (bot - top) };
   }
@@ -148,7 +165,9 @@ export function createDesigner(ground, S, { onChange, onActive, onShow }) {
     for (let i = 0; i + w <= N; i++) { const g = Math.abs(a[i + w].y - a[i].y) / (a[i + w].s - a[i].s); if (g > slope) { slope = g; at = (a[i].s + a[i + w].s) / 2; } }
     const crest = a.filter((p) => p.s >= 1.5).reduce((m, p) => p.y > m.y ? p : m), over = a.filter((p) => p.t > .002).map((p) => ({ s: p.s, d: p.y - kerbAt(p.s) })).filter((p) => p.d > .005);
     const isl = a.filter((p) => p.s >= sOfZ(M.islF) && p.s <= sOfZ(M.islB)).reduce((m, p) => Math.max(m, p.t - .19), 0), door = Math.max(lvl(sOfZ(M.boothF)), lvl(sOfZ((M.boothF + M.boothB) / 2)), lvl(sOfZ(M.boothB))) - M.floor;
-    return { slope, at, crest, over, isl, door };
+    let edge = 0, ex = 0; // ความชันของทางลาดหัวท้ายนอกแนวกลาง ขอบเขตที่ร่นเข้ามากทำให้ชันขึ้น
+    for (let x = -11; x <= 11; x += 1) for (const [z0, z1] of [[2.2, 9], [-22, -10.8]]) for (let z = z0; z < z1; z += .15) { const p = fill.thickAt(x, z), n = fill.thickAt(x, z + .3); if (p < .001 || n < .001) continue; const g = Math.abs(fill.baseXZ(x, z) + p - fill.baseXZ(x, z + .3) - n) / .3; if (g > edge && Math.abs(x) < 9) { edge = g; ex = x; } }
+    return { slope, at, crest, over, isl, door, edge, ex };
   }
   function report() {
     const r = analyse(), F = st.flood / 100, any = pts.some((p) => p.t > 0), out = [], c = (v) => Math.round(v * 100);
@@ -160,6 +179,7 @@ export function createDesigner(ground, S, { onChange, onActive, onShow }) {
     }
     if (any) {
       say(r.slope > .1 ? 'warn' : 'ok', `ชันที่สุด ${(r.slope * 100).toFixed(1)}% ที่ระยะ ${r.at.toFixed(1)} ม.${r.slope > .1 ? ' เกิน 10% รถเตี้ยอาจครูดและรถจักรยานยนต์ทรงตัวยาก' : ''}`);
+      if (r.edge > .1 && r.edge > r.slope + .01) say('warn', `ทางลาดช่วงขอบเขตชันถึง ${(r.edge * 100).toFixed(0)}% ห่างแนวกลางไปทาง${r.ex < 0 ? 'ซ้าย' : 'ขวา'} ${Math.abs(r.ex)} ม. ควรขยายขอบเขตหรือลดความหนา`);
       if (r.over.length) say('warn', `ผิวถมสูงกว่าขอบฟุตบาทสูงสุด ${c(Math.max(...r.over.map((p) => p.d)))} ซม. (ช่วง ${r.over[0].s.toFixed(1)}–${r.over.at(-1).s.toFixed(1)} ม.) น้ำฝนจะไหลขึ้นฟุตบาท`);
       if (r.door > 0) say('bad', `ผิวถมสูงกว่าพื้นป้อม ${c(r.door)} ซม. น้ำฝนจะไหลเข้าป้อม`); else if (r.isl > .005) say('warn', `ผิวถมสูงกว่าขอบเกาะป้อม ${c(r.isl)} ซม.`);
       for (const [z, n] of [[M.colF, 'หน้า'], [M.colB, 'หลัง']]) { const d = fill.profile(sOfZ(z)) - M.colBase; if (d > .005) say('warn', `ฐานปูนเสา${n}จมมิด วัสดุถมสัมผัสเสาเหล็ก ${c(d)} ซม. ควรกันสนิม`); }
@@ -168,7 +188,7 @@ export function createDesigner(ground, S, { onChange, onActive, onShow }) {
     }
     const den = st.kind === 'asphalt' ? 2.35 : 2.4;
     q('#f-out').innerHTML = `<p class="sum">${any ? `ปริมาตร <strong>${res.vol.toFixed(1)} ลบ.ม.</strong> พื้นที่ <strong>${res.area.toFixed(0)} ตร.ม.</strong> น้ำหนักราว <strong>${(res.vol * den).toFixed(0)} ตัน</strong>` : 'ยังไม่ได้ใส่ความหนา'}</p><ul>${out.join('')}</ul>`;
-    el.querySelectorAll('.nm').forEach((n, i) => { n.textContent = nameOf(pts[i]); });
+    q('#f-prof').querySelectorAll('.nm').forEach((n, i) => { n.textContent = nameOf(pts[i]); });
     el.querySelectorAll('.ps').forEach((n, i) => { if (n !== document.activeElement || drag) n.value = pts[i].s.toFixed(1); });
     el.querySelectorAll('.pr').forEach((n, i) => { const p = pts[i], y = fill.baseAt(p.s) + p.t / 100, d = c(y - kerbAt(p.s)); n.innerHTML = `ระดับ ${esc(c(y))} ซม.<br>${d === 0 ? 'เสมอขอบฟุตบาท' : `${d > 0 ? 'สูง' : 'ต่ำ'}กว่าขอบฟุตบาท ${Math.abs(d)}`}`; });
     return r;
@@ -177,12 +197,13 @@ export function createDesigner(ground, S, { onChange, onActive, onShow }) {
   let queued = false;
   const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; apply(); }); } };
   function apply() {
+    if (moved) { moved = false; bounds(); }
     res = fill.update(pts.map((p) => ({ s: p.s, t: p.t / 100 })), st.kind);
     draw(); const r = report(), F = st.flood / 100;
     let top = r.crest; if (!shown) { top = { y: -9 }; for (let s = 1.5; s <= LEN; s += .05) if (fill.baseAt(s) > top.y) top = { s, y: fill.baseAt(s) }; } // ไม่มีผิวถม น้ำไหลตามพื้นเดิม
     fill.setWater(st.water && F > 0 ? F : null, top.y >= F ? zOf(top.s) : -60);
     try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* เก็บค่าไม่ได้ก็ใช้งานต่อได้ */ }
-    onChange(fill);
+    onChange(fill); if (view) onActive(fill.edge(view === 1));
   }
   q('#f-kind').onchange = (e) => { st.kind = e.target.value; schedule(); };
   q('#f-flood').oninput = (e) => { st.flood = Math.min(150, Math.max(0, Math.round(+e.target.value || 0))); schedule(); };
@@ -190,12 +211,19 @@ export function createDesigner(ground, S, { onChange, onActive, onShow }) {
   q('#f-water').onchange = (e) => { st.water = e.target.checked; schedule(); };
   q('#f-add').onclick = () => { // แทรกกลางช่วงที่ห่างที่สุด ด้วยความหนาเดิมของแนว
     let b = 1; for (let i = 2; i < pts.length; i++) if (pts[i].s - pts[i - 1].s > pts[b].s - pts[b - 1].s) b = i;
-    const s = Math.round((pts[b].s + pts[b - 1].s) * 5) / 10, e = { s, t: Math.round(fill.profile(s) * 200) / 2 }; st.pts.push(e); rebuild(); cards(); setActive(pts.indexOf(e)); schedule(); el.querySelectorAll('.pt')[active].querySelector('.ps').focus();
+    const s = Math.round((pts[b].s + pts[b - 1].s) * 5) / 10, e = { s, t: Math.round(fill.profile(s) * 200) / 2 }; st.pts.push(e); rebuild(); cards(); setActive(pts.indexOf(e)); schedule(); q('#f-prof').querySelectorAll('.pt')[active].querySelector('.ps').focus();
   };
   q('#f-del').onclick = () => { if (active >= 0) remove(active); };
   q('#f-clear').onclick = () => { st.pts = start(); active = -1; onActive(null); rebuild(); cards(); schedule(); };
   q('#f-demo').onclick = () => { st.pts = start(DEFAULT); active = -1; onActive(null); rebuild(); cards(); schedule(); };
 
+  const plans = [true, false].map((front) => createPlan({ front, ground, fill, M, pts: () => front ? st.front : st.back, change, onSelect() {} }));
+  const tabs = [...el.querySelectorAll('.ftabs button')];
+  function setView(i) {
+    view = i; tabs.forEach((b, j) => b.setAttribute('aria-pressed', j === i)); q('#f-prof').hidden = i > 0; q('#f-plan').replaceChildren(...(i ? [plans[i - 1].el] : []));
+    onActive(i ? fill.edge(i === 1) : active < 0 ? null : zOf(pts[active].s)); draw();
+  }
+  tabs.forEach((b, i) => { b.onclick = () => { setView(i); onView(i); }; b.setAttribute('aria-pressed', i === 0); });
   rebuild(); cards(); shown = false; fill.show(false); // เปิดเว็บมาเห็นพื้นเดิมก่อน เปิดผิวถมได้ที่เมนูการแสดงผล
   return { el, fill, apply, draw, show, get any() { return pts.some((p) => p.t > 0); }, get points() { return pts; } };
 }

@@ -116,14 +116,16 @@ design = createDesigner(ground, S, {
   onShow(on) { $('showfill').checked = on; },
   onChange() { $('showfill').disabled = !design.any; $('fillnote').textContent = design.any ? 'ปรับความหนาแต่ละจุดได้' : 'ยังไม่ได้ใส่ความหนา'; ground.G.children.forEach((m) => { if (tinted && m.userData.mat) m.material = tintMat; }); setK(k); refreshLevels(); if (cur === FILL) fillLine(); else drawSection(); drawBar(); },
   onActive(z) { barZ = z; drawBar(); },
+  onView(i) { if (i === 1) go([0, 17, 13.5], [0, 0, 9.5]); else if (i === 2) go([0, 24, -9.5], [0, 0, -13.5]); },
 });
 $('section').append(design.el);
 function drawBar() { // เส้นขวางถนนใน 3D ตรงกับจุดที่กำลังแก้
   bar.visible = barZ != null && cur === FILL && $('section').open; redraw(); if (!bar.visible) return;
-  const p = []; for (let x = -12; x <= 12; x += .1) { const s = ground.sample(x, barZ); if (s) p.push(x, s.y * k + .02, barZ); }
+  const p = []; if (Array.isArray(barZ)) for (const [x, z] of barZ) { const s = ground.sample(x, z); if (s) p.push(x, s.y * k + .03, z); }
+  else for (let x = -12; x <= 12; x += .1) { const s = ground.sample(x, barZ); if (s) p.push(x, s.y * k + .02, barZ); }
   bar.geometry.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); bar.geometry.computeBoundingSphere();
 }
-function fillLine() { data = []; for (let z = 5.3; z > -18.6; z -= .05) { const s = ground.sample(-5, z); if (s) data.push({ x: -5, z, y: s.y }); } updateCut(); }
+function fillLine() { data = []; for (let z = 5.3; z > -22; z -= .05) { const s = ground.sample(-5, z); if (s) data.push({ x: -5, z, y: s.y }); } updateCut(); }
 function showSection(i) { cur = i; document.body.classList.toggle('filling', i === FILL); drawSection(); drawBar(); }
 function drawSection() {
   tb.forEach((b, i) => b.setAttribute('aria-pressed', i === cur));

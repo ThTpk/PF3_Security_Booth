@@ -5,47 +5,71 @@ import { K, offK, noise, smooth, ROAD_W, LINE_IN, asphaltEnd } from './ground.js
 
 const GAP = LINE_IN - .065 - .2;                 // เส้นเหลืองหนา 13 ซม. วัด 20 ซม. จากขอบเส้น
 const start = (x) => K(x) + GAP * Math.hypot(1, x / 45);
-const A = 2.2, B = -12.2, Z0 = start(0), Z1 = asphaltEnd(0), XE = 12.4;
-export const LEN = Z0 - Z1;
+// A, B = แนวขอบหลังคาหน้า/หลัง ช่วงระหว่างนั้นตรงกับตำแหน่งจริง ส่วนหัวท้ายยืดหดตามขอบเขตที่กำหนด
+const A = 2.2, B = -10.6, Z0 = start(0), LEN0 = Z0 - asphaltEnd(0);
+export const XE = 12.4, EXT = 3, MIN = .3, SMAX = LEN0 + EXT + .5;  // EXT = ขยายขอบเขตด้านหลังออกได้, MIN = ห่างแนวหลังคาอย่างน้อย
+export let LEN = LEN0;                            // ความยาวแกน s เพิ่มขึ้นเมื่อขยายขอบเขตด้านหลัง
 export const zOf = (s) => Z0 - s, sOfZ = (z) => Z0 - z;
-// ช่วงกลางตรงกับตำแหน่งจริงของเสา/ป้อม ส่วนหัวท้ายยืดตามแนวโค้งถนนและแนวเฉียงของแอสฟัลต์
+export const limitZ = (front, x) => front ? start(x) : asphaltEnd(x);
+let ins = [[{ x: 0, d: 0 }], [{ x: 0, d: 0 }]];   // ระยะร่น [หน้า, หลัง]
+const inset = (a, x) => {
+  if (x <= a[0].x) return a[0].d;
+  for (let i = 1; i < a.length; i++) if (x <= a[i].x) return a[i - 1].d + (a[i].d - a[i - 1].d) * (x - a[i - 1].x) / Math.max(1e-6, a[i].x - a[i - 1].x);
+  return a.at(-1).d;
+};
+const zF = (x) => Math.max(A + MIN, start(x) - inset(ins[0], x)), zB = (x) => Math.min(B - MIN + .05, asphaltEnd(x) + inset(ins[1], x));
 export function sOf(x, z) {
-  if (z > A) return Z0 - (A + (z - A) * (Z0 - A) / (start(x) - A));
-  if (z < B) return Z0 - (B + (z - B) * (Z1 - B) / (asphaltEnd(x) - B));
+  if (z > A) return Z0 - (A + (z - A) * (zF(0) - A) / (zF(x) - A));
+  if (z < B) return Z0 - (B + (z - B) * (zB(0) - B) / (zB(x) - B));
   return Z0 - z;
 }
 
 export function createFill(ground) {
   let pts = [{ s: 0, t: 0 }, { s: LEN, t: 0 }], water = null, shown = true;
   const profile = (s) => {
-    if (s < pts[0].s - 1e-6 || s > pts.at(-1).s + 1e-6) return 0; // นอกช่วงจุดแรก–จุดสุดท้ายไม่ถม
+    if (s < pts[0].s - .02 || s > pts.at(-1).s + .02) return 0; // นอกช่วงจุดแรก–จุดสุดท้ายไม่ถม
     for (let i = 1; i < pts.length; i++) if (s <= pts[i].s + 1e-6) { const a = pts[i - 1], b = pts[i], d = b.s - a.s; return d < 1e-6 ? b.t : a.t + (b.t - a.t) * Math.max(0, s - a.s) / d; }
     return pts.at(-1).t;
   };
   const side = (x) => 1 - smooth(10.6, XE, Math.abs(x)); // ลบชายให้เสมอถนนที่หัวมุมทั้งสอง
-  const thick = (x, z) => profile(sOf(x, z)) * side(x);
-  const base = ground.base, top = (x, z) => { const t = thick(x, z); return base(x, z) + (t > .002 ? t : -.02); };
+  const thick = (x, z) => z > zF(x) + .004 || z < zB(x) - .004 ? 0 : profile(sOf(x, z)) * side(x);
+  // ส่วนที่ขยายพ้นขอบแอสฟัลต์เดิม (หนา ~6 ซม.) ปรับพื้นเป็นลิ่มให้ลาดเสมอถนนคอนกรีตที่ขอบใหม่
+  const wedge = (x, z) => { const e = asphaltEnd(x), b = zB(x); return z < e - .02 && e - b > .05 ? ground.over(x, z) * Math.min(1, Math.max(0, (z - b) / (e - b))) : 0; };
+  const base = (x, z) => z < asphaltEnd(x) - .02 ? ground.base(x, z) - ground.over(x, z) + wedge(x, z) : ground.base(x, z);
+  const top = (x, z) => { const t = thick(x, z); return base(x, z) + (t > .002 ? t : -.02); };
 
   // ผืนถมแบ่งซีก ซ้าย/ขวา เพื่ออ้อมเกาะกลาง
   const mats = { asphalt: ground.M.patch.clone(), concrete: ground.M.slab.clone() };
   mats.asphalt.color.set(0xb9bec6); mats.concrete.color.set(0xffffff);
-  const meshes = [], rims = [];
-  for (const m of [1, -1]) {
-    const path = m > 0 ? ground.R : ground.L, poly = [], front = [], back = [];
-    for (let x = 0; x < XE; x += .4) front.push([m * x, start(m * x)]); front.push([m * XE, start(m * XE)]);
-    const zEnd = asphaltEnd(m * 5.6), kerb = path.filter((p) => p.x <= XE && p.z >= zEnd).map((p) => { const [x, z] = ground.at(p, .1); return [m * x, z]; }).reverse();
-    for (let x = 5.4; x > 0; x -= .3) back.push([m * x, asphaltEnd(m * x)]); back.push([0, Z1]);
-    const h = ground.isl.slice(0, -1).map((p) => ground.at(p, .05)).filter((p) => p[0] * m >= .01), i = h.findIndex((p, j) => j && Math.abs(p[1] - h[j - 1][1]) > 4);
-    let hole = i > 0 ? [...h.slice(i), ...h.slice(0, i)] : h; if (hole[0][1] > hole.at(-1)[1]) hole.reverse();
-    poly.push(...front, ...kerb, ...back, [0, hole[0][1]], ...hole, [0, hole.at(-1)[1]]);
-    const mesh = ground.area(poly, .25, base, mats.asphalt, '', { uv: 2 }); mesh.userData.name = 'ผิวที่ถม'; mesh.castShadow = false; meshes.push(mesh);
-    const last = kerb.at(-1); rims.push(front, [last, ...back]);
+  let meshes = [], rim = null, shape = {}, cells = null;
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0x55585c, side: 2, roughness: 1 });
+  const cross = (p, q, f) => { const a = p[1] - f(p[0]), b = q[1] - f(q[0]), t = Math.abs(a - b) < 1e-6 ? 0 : Math.min(1, Math.max(0, a / (a - b))); return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; };
+  function build() { // สร้างผืนถมใหม่ตามขอบเขตหน้า–หลัง
+    for (const m of [...meshes, rim]) if (m) { ground.G.remove(m); m.geometry.dispose(); }
+    meshes = []; const rims = [];
+    for (const m of [1, -1]) {
+      const f = (x) => zF(m * x), b = (x) => zB(m * x), k = (m > 0 ? ground.R : ground.L).filter((p) => p.z > -30 && p.x < 14).map((p) => ground.at(p, .1)); // เรียงจากในหมู่บ้านออกมาถนนใหญ่
+      const lo = k.findIndex(([x, z]) => z >= b(x)); let hi = k.length - 1; while (k[hi][0] > XE || k[hi][1] > f(k[hi][0])) hi--;
+      const last = lo ? cross(k[lo - 1], k[lo], b) : k[0], n = k[hi + 1], kerbZ = (x) => { for (let i = 1; i < k.length; i++) if (k[i][0] >= x && k[i][1] > A) return k[i - 1][1] + (k[i][1] - k[i - 1][1]) * Math.max(0, x - k[i - 1][0]) / Math.max(1e-6, k[i][0] - k[i - 1][0]); return -99; };
+      const atXE = n[0] > XE && n[1] <= f(XE) + .5 && kerbZ(XE) < f(XE), first = atXE ? [XE, kerbZ(XE)] : cross(k[hi], n, f), xe = Math.min(XE, first[0]);
+      const front = [], back = []; for (let x = 0; x < xe - .05; x += .2) front.push([x, x > 8.4 ? Math.max(f(x), kerbZ(x) + .003) : f(x)]); if (atXE) front.push([XE, f(XE)]);
+      const kerb = [first, ...k.slice(lo, hi + 1).reverse(), last]; for (let x = last[0] - .1; x > 0; x -= .2) back.push([x, b(x)]); back.push([0, b(0)]);
+      const M = (a) => a.map(([x, z]) => [m * x, z]);
+      const h = ground.isl.slice(0, -1).map((p) => ground.at(p, .05)).filter((p) => p[0] * m >= .01), i = h.findIndex((p, j) => j && Math.abs(p[1] - h[j - 1][1]) > 4);
+      const hole = i > 0 ? [...h.slice(i), ...h.slice(0, i)] : h; if (hole[0][1] > hole.at(-1)[1]) hole.reverse();
+      const mesh = ground.area([...M(front), ...M(kerb), ...M(back), [0, hole[0][1]], ...hole, [0, hole.at(-1)[1]]], .25, base, mats.asphalt, '', { uv: 2 }); mesh.userData.name = 'ผิวที่ถม'; mesh.castShadow = false; meshes.push(mesh);
+      shape[m] = { front: M([...front, first]), kerb: M(kerb), back: M([last, ...back]) }; rims.push([shape[m].front, true], [shape[m].back, false]);
+    }
+    // หน้าตัดตั้งที่ต้นทาง/ปลายทาง เห็นเมื่อจุดปลายไม่เป็นศูนย์
+    const g = new THREE.BufferGeometry(), pos = [], idx = [], fr = [];
+    rims.forEach(([r, isF]) => r.forEach((p, i) => { const b = pos.length / 3; pos.push(p[0], 0, p[1], p[0], 0, p[1]); fr.push(isF); if (i) idx.push(b - 2, b - 1, b, b - 1, b + 1, b); }));
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    rim = new THREE.Mesh(g, rimMat); rim.userData = { name: 'ผิวที่ถม', mat: rimMat, fr }; ground.G.add(rim); cells = null;
   }
-  // หน้าตัดตั้งที่ต้นทาง/ปลายทาง เห็นเมื่อจุดปลายไม่เป็นศูนย์
-  const rimGeo = new THREE.BufferGeometry(), rimPos = [], rimIdx = [];
-  rims.forEach((r) => r.forEach((p, i) => { const b = rimPos.length / 3; rimPos.push(p[0], 0, p[1], p[0], 0, p[1]); if (i) rimIdx.push(b - 2, b - 1, b, b - 1, b + 1, b); }));
-  rimGeo.setAttribute('position', new THREE.Float32BufferAttribute(rimPos, 3)); rimGeo.setIndex(rimIdx);
-  const rim = new THREE.Mesh(rimGeo, new THREE.MeshStandardMaterial({ color: 0x55585c, side: 2, roughness: 1 })); rim.userData.name = 'ผิวที่ถม'; ground.G.add(rim);
+  const edge = (front) => front ? [...shape[-1].front.slice().reverse(), ...shape[1].front] : [...shape[-1].back, ...shape[1].back.slice().reverse()];
+  const region = (front, roof) => { const c = (m) => shape[m].kerb.filter((p) => front ? p[1] >= roof : p[1] <= roof), r = c(1), l = c(-1); return front ? [...edge(true), ...r, ...l.reverse()] : [...edge(false), ...r.reverse(), ...l]; };
+  function setBounds(front, back) { ins = [front, back].map((a) => a.map((p) => ({ ...p })).sort((p, q) => p.x - q.x)); LEN = Math.max(LEN0, Z0 - zB(0)); build(); }
+  build();
 
   // อ่านระดับทุกที่ในเว็บให้รวมชั้นถม
   const raw = ground.sample, road = /ลายพัด|ถนน|แอสฟัลต์/;
@@ -56,11 +80,8 @@ export function createFill(ground) {
   };
 
   // ปริมาตร: รวมเฉพาะส่วนที่อยู่ในขอบทางและนอกเกาะ (ตาราง 20 ซม.)
-  const cells = [], q = .2;
-  for (let x = -XE + q / 2; x < XE; x += q) for (let z = -19.6; z < 9; z += q) {
-    const s = sOf(x, z); if (s < 0 || s > LEN) continue;
-    const g = raw(x, z); if (g && road.test(g.name) && !/หญ้า|ทางเท้า/.test(g.name)) cells.push([s, side(x)]);
-  }
+  const q = .2, grid = [];
+  for (let x = -XE + q / 2; x < XE; x += q) for (let z = -22.4; z < 9; z += q) { const g = raw(x, z); if (g && road.test(g.name) && !/หญ้า|ทางเท้า/.test(g.name)) grid.push([x, z]); }
 
   const waterMat = new THREE.MeshStandardMaterial({ color: 0x3d7ea6, transparent: true, opacity: .55, roughness: .08, metalness: .2, side: 2, depthWrite: false });
   function setWater(level, zStop) { // ผืนน้ำฝั่งถนน หยุดที่สันสูงสุด หรือไหลเข้าไปถึงด้านในถ้าน้ำสูงกว่าสัน
@@ -84,12 +105,13 @@ export function createFill(ground) {
       }
       p.needsUpdate = n.needsUpdate = true; m.geometry.computeBoundingSphere();
     }
-    rim.visible = any; const p = rimGeo.attributes.position;
+    rim.visible = any; const rg = rim.geometry, p = rg.attributes.position, tF = profile(Z0 - zF(0)), tB = profile(Z0 - zB(0));
     // ปลายทั้งสองใช้ค่าของจุดแรก/จุดสุดท้ายโดยตรง
-    for (let i = 0; i < p.count; i += 2) { const x = p.getX(i), z = p.getZ(i), t = profile(z > 0 ? 0 : LEN) * side(x), b = base(x, z); p.setY(i, b + (t > .002 ? t : -.06)); p.setY(i + 1, b - .06); }
-    p.needsUpdate = true; rimGeo.computeVertexNormals(); rimGeo.computeBoundingSphere(); rim.userData.mat ||= rim.material;
-    let vol = 0, area = 0; for (const [s, w] of cells) { const t = profile(s) * w; if (t > .002) { vol += t * q * q; area += q * q; } }
+    for (let i = 0; i < p.count; i += 2) { const x = p.getX(i), z = p.getZ(i), t = (rim.userData.fr[i / 2] ? tF : tB) * side(x), b = base(x, z); p.setY(i, b + (t > .002 ? t : -.06)); p.setY(i + 1, b - .06); }
+    p.needsUpdate = true; rg.computeVertexNormals(); rg.computeBoundingSphere();
+    cells ||= grid.filter(([x, z]) => z <= zF(x) && z >= zB(x)).map(([x, z]) => [sOf(x, z), side(x), wedge(x, z)]);
+    let vol = 0, area = 0; for (const [s, w, u] of cells) { const t = profile(s) * w; if (t > .002) { vol += (t + u) * q * q; area += q * q; } }
     return { vol, area };
   }
-  return { update, show: (on) => { shown = on; }, profile, thick, setWater, baseAt: (s) => base(0, zOf(s)) };
+  return { update, setBounds, edge, region, thickAt: thick, baseXZ: base, get sF() { return Z0 - zF(0); }, get sB() { return Z0 - zB(0); }, show: (on) => { shown = on; }, profile, thick, setWater, baseAt: (s) => base(0, zOf(s)) };
 }

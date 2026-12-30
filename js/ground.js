@@ -45,17 +45,18 @@ export function sidePath(m) {
   return pts.map((q, i) => {
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z);
     if (i) s += q.distanceTo(pts[i - 1]);
-    const main = smooth(9.2, 13.5, q.x), bridge = q.x < 9 && q.z > -6.1 && q.z < 1.8;
+    const main = smooth(9.2, 13.5, q.x), bridge = q.x < 9 ? smooth(-7.3, -5.5, q.z) * (1 - smooth(.6, 2.4, q.z)) : 0; // ช่วงสะพานสูงกว่าเล็กน้อย ไล่ระดับเข้าหากัน
     return {
       x: q.x, z: q.z, nx: (b.z - a.z) / l, nz: -(b.x - a.x) / l, s, main, bridge,
-      w: lerp(2.1, 3.4, main), rise: bridge ? .21 : lerp(.15, .2, main), h: roadH(m * q.x, q.z),
+      w: lerp(2.1, 3.4, main), rise: lerp(lerp(.15, .2, main), .21, bridge), h: roadH(m * q.x, q.z),
     };
   });
 }
 const at = (p, o) => [p.x + p.nx * o, p.z + p.nz * o];
+// ฟุตบาทเรียบเสมอแถบขอบทางตลอดความกว้าง มีเนินเฉพาะช่วงหญ้าริมถนน (x > 14)
 const mound = (p, o) => {
-  const u = o / p.w, g = smooth(12.5, 17, p.x);
-  return .02 * o + g * Math.sin(Math.PI * Math.min(1, u * .85)) * (.17 + .06 * noise(p.s * .35, o * .8)) + g * .02 * noise(p.s * 1.7, o * 2);
+  const u = o / p.w, g = smooth(14, 18, p.x);
+  return g * .02 * o + g * Math.sin(Math.PI * Math.min(1, u * .85)) * (.17 + .06 * noise(p.s * .35, o * .8)) + g * .02 * noise(p.s * 1.7, o * 2);
 };
 const walkTop = (p, o) => p.h + p.rise + mound(p, o);
 
@@ -214,14 +215,14 @@ export function buildGround() {
   });
 
   // ---------- ขอบทาง ทางเท้า เนินหญ้า กำแพงเตี้ย ----------
-  const kerbProf = (p) => [[0, p.h - .3], [0, p.h + p.rise - .025], [.03, p.h + p.rise], [.17, p.h + p.rise + .002]];
+  const kerbProf = (p) => [[0, p.h - .3], [0, p.h + p.rise - .025], [.03, p.h + p.rise], [.17, p.h + p.rise]];
   for (const [m, path] of sides) {
     const cut = (f) => { const r = []; path.forEach((p, i) => { if (f(p) || (i && f(path[i - 1]))) r.push(p); }); return r; };
     const painted = (p) => p.z > -14.5 && p.x < 15;
     ribbon(cut((p) => p.z <= -14.5), m, kerbProf, M.plain, 'ขอบทาง', 2);
     ribbon(cut(painted), m, kerbProf, M.kerbOrange, 'ขอบทางทาสีส้ม–ขาว', 2, .5);
     ribbon(cut((p) => p.x >= 15), m, kerbProf, M.plain, 'ขอบทาง', 2);
-    const prof = (p) => { const a = [[.17, p.h + p.rise - .012]]; for (let i = 0; i <= 10; i++) { const o = lerp(.19, p.w, i / 10); a.push([o, walkTop(p, o)]); } return a; };
+    const prof = (p) => { const a = [[.17, p.h + p.rise]]; for (let i = 0; i <= 10; i++) { const o = lerp(.19, p.w, i / 10); a.push([o, walkTop(p, o)]); } return a; };
     ribbon(cut((p) => p.x < 14), m, prof, M.walk, 'ฟุตบาททางเดิน', 4, 4);
     ribbon(cut((p) => p.x >= 14), m, prof, M.grass, 'เนินหญ้าริมถนน', 3, 3);
     ribbon(path, m, (p) => [[p.w, walkTop(p, p.w)], [p.w, -1.6]], M.plain, '', 2, 2);
@@ -302,7 +303,7 @@ export function buildGround() {
     return best;
   }
   const base = (x, z) => z > PF ? roadH(x, z) + .008 : z < -12.2 ? oh(x, z) : roadH(x, z); // ผิวเดิมก่อนถม
-  return { G, sample, R, L, isl, at, area, M, base };
+  return { G, sample, R, L, isl, at, area, M, base, over: (x, z) => oh(x, z) - roadH(x, z) };
 }
 
 export function islandPath(hx, zf, zb, r) {
