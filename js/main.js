@@ -72,7 +72,7 @@ const shots = [
 ];
 let fly = null;
 function go(p, t, fov = 48) {
-  const a = camera.aspect < .8 && fov === 48 ? 1.45 : 1, T = V(...t), P = V(...p).sub(T).multiplyScalar(a).add(T);
+  views.length = 0; const a = camera.aspect < .8 && fov === 48 ? 1.45 : 1, T = V(...t), P = V(...p).sub(T).multiplyScalar(a).add(T);
   fly = { p0: camera.position.clone(), t0: controls.target.clone(), f0: camera.fov, P, T, fov, s: performance.now(), d: calm ? 1 : 1300 }; $('tip').hidden = true; redraw();
 }
 const btn = (parent, html, fn) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = html; b.onclick = () => fn(b); parent.append(b); return b; };
@@ -165,10 +165,44 @@ function pick(e) {
   for (; t < end; t += st) { const s = ground.sample(o.x + d.x * t, o.z + d.z * t); if (s && o.y + d.y * t <= s.y * k) return s; }
   return null;
 }
+// ---------- คลิกเพื่อซูมเข้า คลิกขวาเพื่อซูมออก ----------
+const views = []; // มุมก่อนซูมแต่ละครั้ง ใช้ย้อนกลับเมื่อคลิกขวา
+function hitList() { const a = []; scene.traverseVisible((o) => { if (o.isMesh && o !== dot) a.push(o); }); return a; }
+function flyTo(P, T, fov, after) { fly = { p0: camera.position.clone(), t0: controls.target.clone(), f0: camera.fov, P, T, fov, s: performance.now(), d: calm ? 1 : 650, after }; $('tip').hidden = true; redraw(); }
+function freeCentre() { // กลางพื้นที่ที่แผงควบคุมไม่ได้บัง
+  let x0 = 0, y0 = 0, y1 = innerHeight; const p = $('panel').getBoundingClientRect(), s = $('section').getBoundingClientRect();
+  if (small) y0 = p.bottom; else if ($('panel').open) x0 = p.right;
+  if (s.height > 80) y1 = s.top;
+  return y1 - y0 < 80 ? null : new THREE.Vector2((x0 + innerWidth) / innerWidth - 1, 1 - (y0 + y1) / innerHeight);
+}
+function zoomIn(e) {
+  camera.updateMatrixWorld(); const at = new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), objs = hitList();
+  ray.near = 0; ray.far = Infinity; ray.setFromCamera(at, camera); const h = ray.intersectObjects(objs, false)[0]; if (!h) return; // คลิกโดนท้องฟ้า
+  const dist = Math.min(h.distance, Math.max(1.4, h.distance * .4)), fwd = camera.getWorldDirection(V(0, 0, 0)), aim = ray.ray.direction.clone(), c = freeCentre();
+  if (c) { // เลื่อนจุดที่คลิกมากลางจอ ถ้ามุมใหม่ไม่มีอะไรบัง
+    ray.setFromCamera(c, camera); const d = ray.ray.direction.clone(); ray.set(h.point.clone().addScaledVector(d, -.03), d.clone().negate()); ray.far = dist;
+    if (!ray.intersectObjects(objs, false).length) aim.copy(d); ray.far = Infinity;
+  }
+  const P = h.point.clone().addScaledVector(aim, -dist); views.push([camera.position.clone(), controls.target.clone(), camera.fov]);
+  flyTo(P, P.clone().addScaledVector(fwd, Math.max(1, dist)), camera.fov, () => { const q = h.point.clone().project(camera), s = ground.sample(h.point.x, h.point.z); if (s && Math.abs(s.y * k - h.point.y) < .06 * k) tip({ clientX: (q.x + 1) / 2 * innerWidth, clientY: (1 - q.y) / 2 * innerHeight }, s.y, s.name); });
+}
+function zoomOut() {
+  const p = views.pop(); if (p) return flyTo(...p);
+  const o = camera.position.clone().sub(controls.target), l = o.length(); flyTo(controls.target.clone().addScaledVector(o, Math.min(controls.maxDistance, l * 2) / l), controls.target.clone(), camera.fov);
+}
+$('view').addEventListener('wheel', () => { views.length = 0; fly = null; }, { passive: true });
+$('view').addEventListener('contextmenu', (e) => e.preventDefault());
+let touches = 0; // การหนีบสองนิ้วต้องไม่นับเป็นการแตะ
 let pend = null, down = false;
 $('view').addEventListener('pointermove', (e) => { if (!down && e.pointerType !== 'touch') { pend = e; redraw(1); } });
-$('view').addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; $('tip').hidden = true; fly = null; });
-addEventListener('pointerup', (e) => { if (down && e.target === $('view') && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) { pend = e; redraw(1); } down = false; });
+$('view').addEventListener('pointerdown', (e) => { touches = e.isPrimary ? 1 : touches + 1; down = [e.clientX, e.clientY, false]; $('tip').hidden = true; fly = null; });
+addEventListener('pointermove', (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) >= 6) down[2] = true; });
+addEventListener('pointercancel', () => { down = false; });
+addEventListener('pointerup', (e) => {
+  if (down && down[2]) views.length = 0; // หมุนหรือเลื่อนมุมเองแล้ว จึงไม่ย้อนไปมุมเก่า
+  else if (down && e.target === $('view') && touches === 1) { if (e.button === 0) zoomIn(e); else if (e.button === 2) zoomOut(); }
+  down = false;
+});
 $('view').addEventListener('pointerleave', () => { $('tip').hidden = true; pend = null; });
 
 // ---------- ปุ่มควบคุม ----------
@@ -191,7 +225,7 @@ function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now;
   if (fly) {
     const t = Math.min(1, (now - fly.s) / fly.d), e = t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
-    camera.position.lerpVectors(fly.p0, fly.P, e); controls.target.lerpVectors(fly.t0, fly.T, e); camera.fov = fly.f0 + (fly.fov - fly.f0) * e; camera.updateProjectionMatrix(); if (t >= 1) fly = null; redraw();
+    camera.position.lerpVectors(fly.p0, fly.P, e); controls.target.lerpVectors(fly.t0, fly.T, e); camera.fov = fly.f0 + (fly.fov - fly.f0) * e; camera.updateProjectionMatrix(); if (t >= 1) { const f = fly.after; fly = null; if (f) { camera.lookAt(controls.target); camera.updateMatrixWorld(); f(); } } redraw();
   }
   if (open !== goal) { const s = calm ? 1 : dt / 1.6; open = goal > open ? Math.min(goal, open + s) : Math.max(goal, open - s); const e = open * open * (3 - 2 * open); S.arms.forEach((a) => { a.rotation.z = e * 1.48; }); reshadow(); }
   controls.update(); if (dirty <= 0) return; dirty--;

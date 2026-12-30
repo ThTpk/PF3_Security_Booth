@@ -11,7 +11,7 @@
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
-<canvas id="view" tabindex="0" aria-label="ฉาก 3 มิติ ลากเพื่อหมุน เลื่อนล้อเพื่อซูม"></canvas>
+<canvas id="view" tabindex="0" aria-label="ฉาก 3 มิติ คลิกเพื่อซูมเข้า คลิกขวาเพื่อซูมออก ลากเพื่อหมุน"></canvas>
 <div id="labels" aria-hidden="true"></div>
 <div id="tip" hidden></div>
 <p id="load">กำลังสร้างฉาก…</p>
@@ -20,6 +20,8 @@
   <summary><h1>ป้อมยามทางเข้าหมู่บ้าน</h1></summary>
   <div class="body">
     <nav id="feats" aria-label="จุดสำคัญ"></nav>
+    <p class="hint">คลิกเพื่อซูมเข้าตรงจุดนั้น คลิกขวาเพื่อซูมออก<br>ลากเพื่อหมุน ลากปุ่มขวาเพื่อเลื่อน</p>
+    <p class="hint touch">แตะเพื่อซูมเข้าตรงจุดนั้น หุบสองนิ้วเพื่อซูมออก</p>
     <button id="design" type="button">ออกแบบการถมกันน้ำท่วม</button>
     <div class="group">
       <h2>ความสูงของพื้น</h2>
