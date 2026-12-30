@@ -16,9 +16,9 @@ export function sOf(x, z) {
 }
 
 export function createFill(ground) {
-  let pts = [{ s: 0, t: 0 }, { s: LEN, t: 0 }], water = null;
+  let pts = [{ s: 0, t: 0 }, { s: LEN, t: 0 }], water = null, shown = true;
   const profile = (s) => {
-    if (s < -1e-6 || s > LEN + 1e-6) return 0;
+    if (s < pts[0].s - 1e-6 || s > pts.at(-1).s + 1e-6) return 0; // นอกช่วงจุดแรก–จุดสุดท้ายไม่ถม
     for (let i = 1; i < pts.length; i++) if (s <= pts[i].s + 1e-6) { const a = pts[i - 1], b = pts[i], d = b.s - a.s; return d < 1e-6 ? b.t : a.t + (b.t - a.t) * Math.max(0, s - a.s) / d; }
     return pts.at(-1).t;
   };
@@ -51,7 +51,7 @@ export function createFill(ground) {
   const raw = ground.sample, road = /ลายพัด|ถนน|แอสฟัลต์/;
   ground.raw = raw;
   ground.sample = (x, z) => {
-    const s = raw(x, z); if (!s || Math.abs(x) >= XE || !road.test(s.name) || /หญ้า|ทางเท้า/.test(s.name)) return s;
+    const s = raw(x, z); if (!shown || !s || Math.abs(x) >= XE || !road.test(s.name) || /หญ้า|ทางเท้า/.test(s.name)) return s;
     const t = thick(x, z); return t > .002 ? { y: base(x, z) + t, name: `ผิวที่ถม หนา ${(t * 100).toFixed(0)} ซม.` } : s;
   };
 
@@ -74,7 +74,7 @@ export function createFill(ground) {
 
   function update(points, kind) {
     pts = points.slice().sort((a, b) => a.s - b.s);
-    const any = pts.some((p) => p.t > .002), e = .1, v = new THREE.Vector3();
+    const any = shown && pts.some((p) => p.t > .002), e = .1, v = new THREE.Vector3();
     for (const m of meshes) {
       m.userData.on = m.visible = any; if (m.material === m.userData.mat || !m.userData.mat) m.material = mats[kind]; m.userData.mat = mats[kind];
       const p = m.geometry.attributes.position, n = m.geometry.attributes.normal;
@@ -86,10 +86,10 @@ export function createFill(ground) {
     }
     rim.visible = any; const p = rimGeo.attributes.position;
     // ปลายทั้งสองใช้ค่าของจุดแรก/จุดสุดท้ายโดยตรง
-    for (let i = 0; i < p.count; i += 2) { const x = p.getX(i), z = p.getZ(i), t = (z > 0 ? pts[0].t : pts.at(-1).t) * side(x), b = base(x, z); p.setY(i, b + (t > .002 ? t : -.06)); p.setY(i + 1, b - .06); }
+    for (let i = 0; i < p.count; i += 2) { const x = p.getX(i), z = p.getZ(i), t = profile(z > 0 ? 0 : LEN) * side(x), b = base(x, z); p.setY(i, b + (t > .002 ? t : -.06)); p.setY(i + 1, b - .06); }
     p.needsUpdate = true; rimGeo.computeVertexNormals(); rimGeo.computeBoundingSphere(); rim.userData.mat ||= rim.material;
     let vol = 0, area = 0; for (const [s, w] of cells) { const t = profile(s) * w; if (t > .002) { vol += t * q * q; area += q * q; } }
     return { vol, area };
   }
-  return { update, profile, thick, setWater, baseAt: (s) => base(0, zOf(s)) };
+  return { update, show: (on) => { shown = on; }, profile, thick, setWater, baseAt: (s) => base(0, zOf(s)) };
 }

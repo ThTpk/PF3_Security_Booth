@@ -45,7 +45,7 @@ function tint(on) { tinted = on; ground.G.children.forEach((m) => { if (m.userDa
 
 // ของที่ย้ายได้ (กรวย รั้วล้อ รถ) ยกตามผิวที่ถม ส่วนเสา ตู้ไม้กั้น และเสากล้องอยู่ที่เดิม จึงเห็นว่าจมเท่าไร
 let design = null;
-const lift = (o) => { if (!design || o.parent !== S.parts.props) return 0; const { x, z } = o.position, s = ground.sample(x, z); return /ถม/.test(s?.name) ? design.fill.thick(x, z) : 0; };
+const lift = (o) => { if (!design || !o.parent.userData.movable) return 0; const { x, z } = o.position, s = ground.sample(x, z); return /ถม/.test(s?.name) ? design.fill.thick(x, z) : 0; };
 function setK(v) {
   k = v; ground.G.scale.y = v; S.lifts.forEach(([o, y]) => { o.position.y = (y + lift(o)) * v; }); S.parts.roof.position.y = .16 * (v - 1);
   $('kval').textContent = '×' + v; $('k').value = v; reshadow();
@@ -112,7 +112,8 @@ const tb = cuts.map((c, i) => btn($('tabs'), c.name, () => { showSection(i); $('
 const FILL = 3;
 tb.push(btn($('tabs'), 'ออกแบบการถม', () => { showSection(FILL); $('section').open = true; }));
 design = createDesigner(ground, S, {
-  onChange() { ground.G.children.forEach((m) => { if (tinted && m.userData.mat) m.material = tintMat; }); setK(k); refreshLevels(); if (cur === FILL) fillLine(); drawBar(); },
+  onShow(on) { $('showfill').checked = on; },
+  onChange() { $('showfill').disabled = !design.any; $('fillnote').hidden = design.any; ground.G.children.forEach((m) => { if (tinted && m.userData.mat) m.material = tintMat; }); setK(k); refreshLevels(); if (cur === FILL) fillLine(); drawBar(); },
   onActive(z) { barZ = z; drawBar(); },
 });
 $('section').append(design.el);
@@ -211,6 +212,8 @@ $('tint').onchange = (e) => tint(e.target.checked);
 $('night').onchange = (e) => setNight(e.target.checked);
 $('roof').onchange = (e) => { S.parts.roof.visible = e.target.checked; reshadow(); };
 $('trees').onchange = (e) => { S.parts.trees.visible = e.target.checked; reshadow(); };
+for (const n of ['cars', 'cones', 'fences']) $(n).onchange = (e) => { S.parts[n].visible = e.target.checked; reshadow(); };
+$('showfill').onchange = (e) => design.show(e.target.checked);
 $('lab').onchange = () => redraw();
 $('design').onclick = () => { $('section').open = true; showSection(FILL); fb.forEach((x) => x.setAttribute('aria-current', false)); go([-14.5, 7.5, 14], [1.5, small ? 0 : -3.5, -3.5]); if (small) $('panel').open = false; };
 $('section').ontoggle = () => { drawBar(); if ($('section').open) drawSection(); else { cutLine.visible = false; redraw(); } };

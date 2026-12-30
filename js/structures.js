@@ -212,14 +212,15 @@ export function buildStructures(ground) {
   }
 
   // ================= ของประกอบ =================
-  const props = new THREE.Group(); parts.props = props; root.add(props);
-  const cone = (x, z) => { const g = grp(box(.36, .04, .36, mat.orange, 0, .02, 0), cyl(.03, .14, .7, mat.orange, 0, .39, 0, 20), cyl(.068, .09, .13, std(0xf36a3d), 0, .46, 0, 20)); put(g, x, z, undefined, props); };
+  const props = new THREE.Group(); root.add(props);
+  for (const n of ['cars', 'cones', 'fences']) { parts[n] = new THREE.Group(); parts[n].userData.movable = true; props.add(parts[n]); } // แยกชุดเพื่อเปิด–ปิดได้
+  const cone = (x, z) => { const g = grp(box(.36, .04, .36, mat.orange, 0, .02, 0), cyl(.03, .14, .7, mat.orange, 0, .39, 0, 20), cyl(.068, .09, .13, std(0xf36a3d), 0, .46, 0, 20)); put(g, x, z, undefined, parts.cones); };
   [[-6.6, -4.4], [-5.9, -4.4], [-7.2, -4.5], [3.0, -10.9], [3.6, -10.5], [4.1, -11.2], [-3.3, -10.6]].forEach((p) => cone(...p));
   const fence = (x, z, ry, w, c1, panel) => {
     const g = new THREE.Group(), r = (a, b) => g.add(rod(a, b, .02, c1)); r(V(-w / 2, 1.02, 0), V(w / 2, 1.02, 0)); r(V(-w / 2, .22, 0), V(w / 2, .22, 0)); r(V(-w / 2, .12, 0), V(-w / 2, 1.02, 0)); r(V(w / 2, .12, 0), V(w / 2, 1.02, 0));
     const n = Math.round(w / .24); for (let i = 1; i < n; i++) g.add(cyl(.013, .013, .8, i % 2 ? mat.red : mat.alu, -w / 2 + i * w / n, .62, 0, 6));
     for (const s of [-1, 1]) { const x2 = s * (w / 2 - .25); r(V(x2, .12, -.25), V(x2, .12, .25)); for (const t of [-1, 1]) { const q = cyl(.1, .1, .05, mat.rubber, x2, .1, t * .25); q.rotation.z = Math.PI / 2; g.add(q); } }
-    if (panel) g.add(panel); g.rotation.y = ry; put(g, x, z, undefined, props);
+    if (panel) g.add(panel); g.rotation.y = ry; put(g, x, z, undefined, parts.fences);
   };
   fence(-6.75, -5.1, .04, 2.6, mat.alu); fence(6.85, -5.2, -.05, 2.5, mat.alu);
   const stop = new THREE.Mesh(new THREE.BoxGeometry(.8, .6, .02), std(0xffffff, { map: T.sign(512, 384, (g, w, h) => {
@@ -234,7 +235,7 @@ export function buildStructures(ground) {
     sh([[.28, .35], [.5, .45], [.6, .62], [.44, .98], [.34, .96], [.38, .6], [.2, .4]], .2, bm2); sh([[-.75, .72], [-.1, .62], [-.1, .4], [-.3, .38], [-.55, .5]], .2, bm2); sh([[-.72, .76], [-.02, .7], [-.05, .64], [-.7, .7]], .2, mat.black); sh([[-.5, .3], [.3, .28], [.3, .36], [-.3, .4]], .18, mat.black);
     g.add(rod(V(0, .3, .62), V(0, 1.0, .36), .03, mat.steel), rod(V(-.32, 1.04, .28), V(.32, 1.04, .28), .017, mat.black), rod(V(.1, .22, -.1), V(.26, .02, -.16), .014, mat.steel));
     for (const s of [1, -1]) g.add(rod(V(s * .22, 1.04, .3), V(s * .28, 1.22, .28), .007, mat.black, 5), box(.12, .07, .02, mat.black, s * .28, 1.24, .28));
-    g.rotation.set(0, ry, 0); g.rotateZ(-.1); put(g, x, z, undefined, props);
+    g.rotation.set(0, ry, 0); g.rotateZ(-.1); put(g, x, z, undefined, parts.cars);
   };
   scooter(-.3, -11.1, 2.2, 0x9c1f27); scooter(-1.2, -11.9, 2.1, 0xe8eaea);
 
