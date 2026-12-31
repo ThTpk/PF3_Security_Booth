@@ -255,6 +255,8 @@ $('night').onchange = (e) => setNight(e.target.checked);
 $('roof').onchange = (e) => { S.parts.roof.visible = e.target.checked; reshadow(); };
 $('trees').onchange = (e) => { S.parts.trees.visible = e.target.checked; reshadow(); };
 for (const n of ['cars', 'cones', 'fences']) $(n).onchange = (e) => { S.parts[n].visible = e.target.checked; reshadow(); };
+for (const n of ['roof', 'trees', 'cars', 'cones', 'fences']) S.parts[n].visible = $(n).checked; // เริ่มต้นตามเมนูการแสดงผล (เปิดเฉพาะหลังคา)
+reshadow();
 $('showfill').onchange = (e) => design.show(e.target.checked);
 $('lab').onchange = () => redraw();
 $('design').onclick = () => { $('section').open = true; showSection(FILL); fb.forEach((x) => x.setAttribute('aria-current', false)); go([-14.5, 7.5, 14], [1.5, small ? 0 : -3.5, -3.5]); if (small) $('panel').open = false; };
