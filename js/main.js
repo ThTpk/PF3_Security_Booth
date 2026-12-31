@@ -7,7 +7,7 @@ import { createDesigner } from './designer.js';
 const $ = (id) => document.getElementById(id), V = (x, y, z) => new THREE.Vector3(x, y, z);
 const narrow = matchMedia('(max-width:820px)'); let small = narrow.matches; narrow.onchange = () => { small = narrow.matches; }; // เปลี่ยนเมื่อหมุนจอ
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-if (small) { $('panel').open = false; $('section').open = false; }
+if (small) { $('panel').open = false; }
 await Promise.race([document.fonts?.load('600 40px Anuphan', 'นิติบุคคล'), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
 
 let renderer;
