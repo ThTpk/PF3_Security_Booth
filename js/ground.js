@@ -14,7 +14,7 @@ export function noise(x, y) {
 // ---------- แนวโค้งถนนใหญ่ ----------
 export const ROAD_W = 14.6, X_END = 62;
 export const LINE_IN = .7; // เส้นเหลืองเส้นใน ห่างแนวขอบทาง
-export const asphaltEnd = (x) => -13.8 + x * .05 + .1 * noise(x * .8, 8) + .05 * noise(x * 3, 6); // ขอบนอกสุดของแอสฟัลต์ในหมู่บ้าน
+export const asphaltEnd = (x) => -13.8 + .025 * noise(x * 3, 6); // ตั้งฉากกับถนนในหมู่บ้าน: ขอบนอกสุดของแอสฟัลต์ในหมู่บ้าน
 // แนวขอบทางฝั่งหมู่บ้าน วัดจากเส้นเหลืองในสแกน: โค้งพาราโบลา (R≈53 ม.) จุดยอดเยื้องขวา 2 ม. ซ้ายคลายเป็นทางตรงหลัง 26 ม. ขวาโค้งต่อเนื่อง
 const KZ = 5.65, KX = 2, KR = 106;
 export function K(x) {
@@ -195,10 +195,10 @@ export function buildGround() {
 
   // แอสฟัลต์ปูทับด้านใน: เป็นเนินสูงสุด ~15 ซม. ขอบขรุขระ เว้นร่องข้างขอบทาง
   const oh = (x, z) => roadH(x, z) + hump(x, z);
-  const oz0 = (x) => -13.8 + x * .05, ov = [];
-  const re = R.filter((p) => p.z > oz0(6) && p.z < JOINT - .05), le = L.filter((p) => p.z > oz0(-6) && p.z < JOINT - .05);
+  const oz0 = -13.8, ov = [];
+  const re = R.filter((p) => p.z > oz0 && p.z < JOINT - .05), le = L.filter((p) => p.z > oz0 && p.z < JOINT - .05);
   re.forEach((p) => { const [x, z] = at(p, -.2 - .06 * noise(p.s * 3, 1)); ov.push([x, z]); });
-  for (let x = 6; x > -5.4; x -= .25) ov.push([x, JOINT + .08 * noise(x * .7, 3) + .04 * noise(x * 3, 5)]);
+  for (let x = 6; x > -5.4; x -= .25) ov.push([x, JOINT + .025 * noise(x * 3, 5)]);
   le.reverse().forEach((p) => { const [x, z] = at(p, -.2 - .06 * noise(p.s * 3, 9)); ov.push([-x, z]); });
   for (let x = -5.3; x < 5.9; x += .25) ov.push([x, asphaltEnd(x)]);
   area(ov, .6, oh, M.patch, 'เนินแอสฟัลต์ปูทับ', { uv: 2, skirt: .04 });
