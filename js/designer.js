@@ -1,35 +1,39 @@
 // เครื่องมือออกแบบความสูงการถม: รูปตัดที่ลากจุดได้ + ช่องกรอกตัวเลข + ผลตรวจ
 import { createFill, LEN, SMAX, EXT, zOf, sOfZ, sOf, limitZ, extOf, XE } from './fill.js';
-import { asphaltEnd } from './ground.js';
 import { createPlan, planDefault } from './plan.js';
 
-const KEY = 'booth-fill-v1', MAX = 100;
+const KEY = 'booth-fill-v1', MAX = 100, TOE = -8.6, TOP = -11; // ตำแหน่งโคนและสันเนินแอสฟัลต์หลังป้อม
+const OLD = [0, 2.885, 4.785, 8.535, 11.535, 14.835, 15.585, 17.385, 25.085]; // ตำแหน่งจุดอ้างอิงก่อนแก้ขนาดตามสแกน (รุ่น v4)
 export function createDesigner(ground, S, { onChange, onActive, onShow, onView }) {
   const fill = createFill(ground), M = S.marks, el = document.createElement('div'); el.id = 'fill';
   const feature = [
     ['เริ่มถม (ห่างเส้นเหลือง 20 ซม.)', 0], ['แนวขอบหลังคาด้านหน้า', sOfZ(M.roofF)], ['ฐานเสาหน้า', sOfZ(M.colF)], ['ขอบป้อมด้านหน้า', sOfZ(M.boothF)], ['ขอบป้อมด้านหลัง', sOfZ(M.boothB)],
-    ['ฐานเสาหลัง', sOfZ(M.colB)], ['แนวขอบหลังคาด้านหลัง', sOfZ(M.roofB)], ['รอยต่อลายพัด–แอสฟัลต์', sOfZ(-12.3)], ['ขอบนอกสุดของแอสฟัลต์', LEN],
+    ['ฐานเสาหลัง', sOfZ(M.colB)], ['แนวขอบหลังคาด้านหลัง', sOfZ(M.roofB)], ['รอยต่อลายพัด–แอสฟัลต์', sOfZ(TOE)], ['สันเนินแอสฟัลต์เดิม', sOfZ(TOP)], ['ขอบนอกสุดของแอสฟัลต์', LEN],
   ].map(([name, s]) => ({ name, s, t: 0 }));
   function syncEnds() { // ชื่อจุดหัวท้ายเลื่อนตามขอบเขตที่กำหนด
-    feature[0].s = fill.sF; feature[0].name = fill.sF < .05 ? 'เริ่มถม (ห่างเส้นเหลือง 20 ซม.)' : 'ขอบเขตด้านหน้า'; feature[8].s = fill.sB; feature[8].name = Math.abs(fill.sB - sOfZ(limitZ(false, 0))) < .05 ? 'ขอบนอกสุดของแอสฟัลต์' : 'ขอบเขตด้านหลัง';
-    const j = sOfZ(-12.3); feature[7].s = j < fill.sB - .2 ? j : (feature[6].s + fill.sB) / 2;
+    feature[0].s = fill.sF; feature[0].name = fill.sF < .05 ? 'เริ่มถม (ห่างเส้นเหลือง 20 ซม.)' : 'ขอบเขตด้านหน้า'; const E = feature[9]; E.s = fill.sB; E.name = Math.abs(fill.sB - sOfZ(limitZ(false, 0))) < .05 ? 'ขอบนอกสุดของแอสฟัลต์' : 'ขอบเขตด้านหลัง';
+    for (const [i, z] of [[7, TOE], [8, TOP]]) { const j = sOfZ(z); feature[i].s = j < fill.sB - .2 ? j : (feature[i - 1].s + fill.sB) / 2; }
   }
   // ทุกจุดเป็นข้อมูลชุดเดียวกัน { s: ระยะ (ม.), t: ความหนา (ซม.) } เลื่อน เพิ่ม ลบได้เท่ากันหมด
-  const start = (ts) => feature.map((f, i) => ({ s: f.s, t: ts ? ts[i] : 0 }));
-  // ค่าเริ่มต้น (ซม.): ลาดขึ้นถึงแนวเสาหน้า ทรงระดับผ่านป้อม แล้วลาดลงให้เสมอปลายแอสฟัลต์
-  const DEFAULT = [0, 13, 18, 16, 16, 16, 15, 12, 0];
-  let st = { v: 4, pts: start(DEFAULT), kind: 'asphalt', flood: 30, water: false, front: planDefault(true), back: planDefault(false) };
+  const start = (ts) => feature.map((f, i) => ({ s: f.s, t: ts ? ts[i] : 0 })).filter((_, i) => i !== 5); // เสาหลังห่างแนวหลังคาแค่ 40 ซม. ใช้จุดเดียวกัน
+  // ค่าเริ่มต้น (ซม.): ลาดขึ้นถึงแนวเสาหน้า ทรงระดับผ่านป้อม ข้ามแอ่งไปหาสันเนินเดิม แล้วลาดลงจนเสมอถนนใน
+  const DEFAULT = [0, 13, 14, 16, 16, 16, 14, 10, 2, 0];
+  let st = { v: 5, pts: start(DEFAULT), kind: 'asphalt', flood: 30, water: false, front: planDefault(true), back: planDefault(false) };
   const edgeOk = (a, lo) => Array.isArray(a) && a.length >= 2 && a.every((p) => Math.abs(p?.x) <= XE && p.d >= lo - .01 && p.d < 12) && a.map((p) => ({ x: p.x, d: p.d }));
   try {
     const o = JSON.parse(localStorage.getItem(KEY)), ok = (v, hi) => typeof v === 'number' && v >= 0 && v <= hi;
-    if (o && !o.pts && o.t?.length === feature.length) o.pts = [...start(o.t), ...(o.extra || [])]; // ค่าที่บันทึกจากเวอร์ชันก่อน
+    if (o && !o.pts && o.t?.length === OLD.length) o.pts = [...OLD.map((s, i) => ({ s, t: o.t[i] })), ...(o.extra || [])]; // ค่าที่บันทึกจากเวอร์ชันก่อน
     if (o?.pts && !(o.v >= 3)) { // เดิมขอบหลังเป็นแนวขรุขระตามแอสฟัลต์จริง แปลงเป็นระยะจากแนวตรง
-      const old = Array.isArray(o.back) ? o.back : [], z0 = limitZ(false, 0), sb = sOfZ(M.roofB), s0 = Math.max(...o.pts.map((p) => p.s));
-      if (old.every((p) => !p.d)) { o.back = null; const e = sOfZ(asphaltEnd(0)); if (Math.abs(s0 - e) < .05) for (const p of o.pts) if (p.s > sb) p.s = sb + (p.s - sb) * (sOfZ(z0) - sb) / (e - sb); }
+      const old = Array.isArray(o.back) ? o.back : [], z0 = -20, asphaltEnd = (x) => -18.3 + x * .12, sb = OLD[6], s0 = Math.max(...o.pts.map((p) => p.s));
+      if (old.every((p) => !p.d)) { o.back = null; const e = 5.085 - asphaltEnd(0); if (Math.abs(s0 - e) < .4) for (const p of o.pts) if (p.s > sb) p.s = sb + (p.s - sb) * (OLD[8] - sb) / (s0 - sb); }
       else o.back = old.map((p) => ({ x: p.x, d: asphaltEnd(p.x) + p.d - z0 }));
     }
     if (o && !(o.v >= 4) && Array.isArray(o.front)) o.front = o.front.every((p) => !p.d) ? null : o.front.map((p) => ({ x: p.x, d: p.d - extOf(true, p.x) })); // เดิมแนวหน้าสุดที่ ±12.4 ม. คงตำแหน่งที่เคยแก้ไว้
-    if (o?.pts?.length >= 2 && o.pts.every((p) => ok(p.s, SMAX) && ok(p.t, MAX)) && ok(o.flood, 150)) st = { v: 4, pts: !(o.v >= 2) && o.pts.every((p) => !p.t) ? start(DEFAULT) : o.pts.map((p) => ({ s: p.s, t: p.t })), flood: o.flood, kind: o.kind === 'concrete' ? 'concrete' : 'asphalt', water: !!o.water, front: edgeOk(o.front, -1.2) || st.front, back: edgeOk(o.back, -EXT) || st.back };
+    if (o?.pts && !(o.v >= 5) && o.pts.every((p) => typeof p?.s === 'number')) { // ย้ายจุดเดิมไปตำแหน่งเดียวกันบนแบบที่แก้ขนาดแล้ว
+      const to = [0, 1, 2, 3, 4, 5, 6, 7, 9].map((i) => feature[i].s), map = (s) => { if (s >= OLD[8]) return to[8] + s - OLD[8]; const i = Math.max(1, OLD.findIndex((v) => s < v)); return Math.max(0, to[i - 1] + (s - OLD[i - 1]) * (to[i] - to[i - 1]) / (OLD[i] - OLD[i - 1])); };
+      for (const p of o.pts) p.s = map(p.s);
+    }
+    if (o?.pts?.length >= 2 && o.pts.every((p) => ok(p.s, SMAX) && ok(p.t, MAX)) && ok(o.flood, 150)) st = { v: 5, pts: !(o.v >= 2) && o.pts.every((p) => !p.t) ? start(DEFAULT) : o.pts.map((p) => ({ s: p.s, t: p.t })), flood: o.flood, kind: o.kind === 'concrete' ? 'concrete' : 'asphalt', water: !!o.water, front: edgeOk(o.front, -1.2) || st.front, back: edgeOk(o.back, -EXT) || st.back };
   } catch { /* ไม่มีค่าที่บันทึกไว้ */ }
   fill.setBounds(st.front, st.back); syncEnds();
   let pts = st.pts, shown = true;
@@ -179,7 +183,7 @@ export function createDesigner(ground, S, { onChange, onActive, onShow, onView }
       for (let i = 1; i < e.length; i++) { const p = e[i - 1], q = e[i]; if ((p.z - z) * (q.z - z) <= 0 && p.z !== q.z && Math.abs(x) > Math.abs(p.x + (q.x - p.x) * (z - p.z) / (q.z - p.z))) return false; }
       return true;
     };
-    for (let x = -15; x <= 15; x += 1) for (const [z0, z1] of [[2.2, 9], [-22, -10.8]]) for (let z = z0; z < z1; z += .15) { const p = fill.thickAt(x, z), n = fill.thickAt(x, z + .3); if (p < .001 || n < .001 || !onRoad(x, z) || !onRoad(x, z + .3)) continue; const g = Math.abs(fill.baseXZ(x, z) + p - fill.baseXZ(x, z + .3) - n) / .3; if (g > edge) { edge = g; ex = x; } }
+    for (let x = -15; x <= 15; x += 1) for (const [z0, z1] of [[2.2, 10], [-18, -6.6]]) for (let z = z0; z < z1; z += .15) { const p = fill.thickAt(x, z), n = fill.thickAt(x, z + .3); if (p < .001 || n < .001 || !onRoad(x, z) || !onRoad(x, z + .3)) continue; const g = Math.abs(fill.baseXZ(x, z) + p - fill.baseXZ(x, z + .3) - n) / .3; if (g > edge) { edge = g; ex = x; } }
     return { slope, at, crest, over, isl, door, edge, ex };
   }
   function report() {
@@ -196,7 +200,7 @@ export function createDesigner(ground, S, { onChange, onActive, onShow, onView }
       if (r.over.length) say('warn', `ผิวถมสูงกว่าขอบฟุตบาทสูงสุด ${c(Math.max(...r.over.map((p) => p.d)))} ซม. (ช่วง ${r.over[0].s.toFixed(1)}–${r.over.at(-1).s.toFixed(1)} ม.) น้ำฝนจะไหลขึ้นฟุตบาท`);
       if (r.door > 0) say('bad', `ผิวถมสูงกว่าพื้นป้อม ${c(r.door)} ซม. น้ำฝนจะไหลเข้าป้อม`); else if (r.isl > .005) say('warn', `ผิวถมสูงกว่าขอบเกาะป้อม ${c(r.isl)} ซม.`);
       for (const [z, n] of [[M.colF, 'หน้า'], [M.colB, 'หลัง']]) { const d = fill.profile(sOfZ(z)) - M.colBase; if (d > .005) say('warn', `ฐานปูนเสา${n}จมมิด วัสดุถมสัมผัสเสาเหล็ก ${c(d)} ซม. ควรกันสนิม`); }
-      const b = fill.profile(sOfZ(M.barrier)); if (b > .02) say('warn', `ตู้ไม้กั้นจะจม ${c(b)} ซม. ต้องยกตู้ขึ้นก่อนเท`);
+      const b = Math.max(...M.barriers.map((z) => fill.profile(sOfZ(z)))); if (b > .02) say('warn', `ตู้ไม้กั้นจะจม ${c(b)} ซม. ต้องยกตู้ขึ้นก่อนเท`);
       for (const [p, n] of [[pts[0], 'ต้นทาง'], [pts.at(-1), 'ปลายทาง']]) if (p.t > 2) say('warn', `${n}เป็นขั้นสูง ${p.t} ซม. ควรลดเป็น 0 เพื่อให้รถขึ้นได้เรียบ`);
     }
     const den = st.kind === 'asphalt' ? 2.35 : 2.4;

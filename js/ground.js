@@ -13,31 +13,51 @@ export function noise(x, y) {
 
 // ---------- แนวโค้งถนนใหญ่ ----------
 export const ROAD_W = 14.6, X_END = 62;
-export const LINE_IN = 1.15; // เส้นเหลืองเส้นใน ห่างแนวขอบทาง
-export const asphaltEnd = (x) => -18.3 + x * .12 + .25 * noise(x * .8, 8) + .08 * noise(x * 3, 6); // ขอบนอกสุดของแอสฟัลต์ในหมู่บ้าน
-// แนวขอบทางฝั่งหมู่บ้าน: โค้งพาราโบลา (R≈45 ม.) ซ้ายคลายเป็นทางตรงหลัง 26 ม. ขวาโค้งต่อเนื่อง
+export const LINE_IN = .7; // เส้นเหลืองเส้นใน ห่างแนวขอบทาง
+export const asphaltEnd = (x) => -13.8 + x * .05 + .1 * noise(x * .8, 8) + .05 * noise(x * 3, 6); // ขอบนอกสุดของแอสฟัลต์ในหมู่บ้าน
+// แนวขอบทางฝั่งหมู่บ้าน วัดจากเส้นเหลืองในสแกน: โค้งพาราโบลา (R≈53 ม.) จุดยอดเยื้องขวา 2 ม. ซ้ายคลายเป็นทางตรงหลัง 26 ม. ขวาโค้งต่อเนื่อง
+const KZ = 5.65, KX = 2, KR = 106;
 export function K(x) {
-  const lim = x < 0 ? 26 : 44, a = Math.abs(x);
-  return a < lim ? 4.2 + a * a / 90 : 4.2 + lim * lim / 90 + (a - lim) * 2 * lim / 90;
+  const lim = x < 0 ? 26 : 44, a = Math.abs(x - KX);
+  return a < lim ? KZ + a * a / KR : KZ + lim * lim / KR + (a - lim) * 2 * lim / KR;
 }
-const dK = (x) => (K(x + .01) - K(x - .01)) / .02;
+export const dK = (x) => (K(x + .01) - K(x - .01)) / .02;
 export function offK(x, d) { const s = dK(x), l = Math.hypot(1, s); return [x - s / l * d, K(x) + d / l]; }
 
 // ---------- ระดับผิวถนน ----------
-const PROFILE = [[-70, -.04], [-24, 0], [-17.5, .05], [-12, .17], [-6.5, .20], [-4, .14], [-1.8, .05], [0, 0]];
+// เส้นโค้งผ่านจุดวัดแบบไม่แกว่งเกินค่า (Fritsch–Carlson)
+function curve(P) {
+  const n = P.length, d = P.slice(1).map((p, i) => (p[1] - P[i][1]) / (p[0] - P[i][0])), m = P.map((_, i) => i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]));
+  return (x) => {
+    if (x <= P[0][0]) return P[0][1]; if (x >= P[n - 1][0]) return P[n - 1][1];
+    let i = 1; while (x > P[i][0]) i++; const [a, ya] = P[i - 1], [b, yb] = P[i], h = b - a, t = (x - a) / h, u = 1 - t;
+    return ya * (1 + 2 * t) * u * u + yb * t * t * (3 - 2 * t) + h * t * u * (u * m[i - 1] - t * m[i]);
+  };
+}
+// รูปทรงมาจากสแกน LiDAR ส่วนระดับรวมสามจุด (ริมถนนใหญ่ 0, สันประตู +.195, ถนนในหมู่บ้าน ~0) คงค่าประมาณเดิมไว้จนกว่าจะมีค่าวัดจริง
+// คู่ลำดับ [z, ระดับ] ช่วงหน้าสันประตู (z > 1) ยืดตามแนวโค้งถนนให้จบที่ขอบถนนพอดี
+const CREST = 1, PROFILE = [[-66, -.04], [-20, 0], [-14, .01], [-8.6, .066], [-6, .108], [-4, .142], [-2, .167], [0, .183], [CREST, .195], [2.2, .16], [3.3, .105], [4.4, .046], [5.2, .012], [KZ, 0]];
+const HUMP = [[-14, 0], [-13.5, .032], [-13, .065], [-12.5, .097], [-12, .12], [-11.5, .14], [-11, .147], [-10.5, .135], [-10, .105], [-9.5, .07], [-9, .028], [-8.6, 0]]; // เนินแอสฟัลต์ปูทับหลังป้อม: ความหนาเหนือถนนเดิม
+const levelAt = curve(PROFILE), humpAt = curve(HUMP);
 export function roadH(x, z) {
-  const d = z - K(x);
+  const k = K(x), d = z - k;
   if (d >= 0) return .15 * (1 - ((d - ROAD_W / 2) / (ROAD_W / 2)) ** 2);
-  for (let i = 1; i < PROFILE.length; i++) if (d <= PROFILE[i][0]) {
-    const [a, ha] = PROFILE[i - 1], [b, hb] = PROFILE[i]; return lerp(ha, hb, smooth(a, b, d));
-  }
-  return 0;
+  const crown = .08 * smooth(-7, -13, z) * (.5 - Math.min(1, (x / 5.8) ** 2)); // ถนนในหมู่บ้านหลังเต่า กลางสูงกว่าริม ~8 ซม.
+  return levelAt(z > CREST ? CREST + (z - CREST) * (KZ - CREST) / (k - CREST) : z) + crown;
+}
+const JOINT = -8.6; // รอยต่อลายพัด–แอสฟัลต์
+export function hump(x, z) { // ปลายด้านในเลื่อนตามขอบแอสฟัลต์
+  const e = asphaltEnd(x); return Math.max(.012, humpAt(z < -11 ? -11 - (z + 11) * 3 / (e + 11) : z) * (1 - .2 * Math.min(1, (x / 5.5) ** 2)));
 }
 
-// ---------- แนวขอบทางเท้าแต่ละฝั่ง (คิดเป็นฝั่งขวา แล้วกลับด้านด้วย m) ----------
+// ---------- แนวขอบทางเท้าแต่ละฝั่ง (วัดจากสแกน คิดเป็นฝั่งขวา แล้วกลับด้านด้วย m) ----------
+const KERB = {
+  1: [[6.35, -62], [6.35, -40], [6.35, -21], [6.4, -14], [6.35, -10], [6.36, -8.3], [6.55, -7.5], [6.9, -6.9], [7.3, -6.1], [7.65, -5.5], [8.05, -4.9], [8.24, -4.1], [8.18, -3], [8, -1], [7.9, .8], [7.84, 2.5], [7.92, 3.6], [8.18, 4.32], [8.61, 5.12], [9.35, 5.8], [10.6, 6.2]],
+  '-1': [[5.75, -62], [5.75, -40], [5.75, -21], [5.7, -14], [5.75, -9.5], [5.8, -8], [6.1, -7], [6.45, -6.2], [7.05, -5.5], [7.7, -4.3], [8, -3.2], [8.04, -1.5], [8.02, 1], [8.05, 3.3], [8.12, 3.93], [8.35, 4.58], [8.73, 5.42], [9.3, 6.2], [10.3, 6.85]],
+};
 export function sidePath(m) {
   const k = (x) => K(m * x);
-  const p = [[5.5, -62], [5.5, -40], [5.5, -21], [5.65, -18], [6.4, -15.2], [7.6, -12.9], [8.3, -10.8], [8.3, -8], [8.3, -4], [8.3, -.6], [8.8, 1.6], [10, 3.5], [12, k(12) - .55]];
+  const p = [...KERB[m], [12.4, k(12.4) - .08]];
   for (let x = 15; x <= X_END; x += 4) p.push([x, k(x)]);
   const c = new THREE.CatmullRomCurve3(p.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
   const n = Math.round(c.getLength() / .2), pts = c.getSpacedPoints(n);
@@ -45,10 +65,10 @@ export function sidePath(m) {
   return pts.map((q, i) => {
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z);
     if (i) s += q.distanceTo(pts[i - 1]);
-    const main = smooth(9.2, 13.5, q.x), bridge = q.x < 9 ? smooth(-7.3, -5.5, q.z) * (1 - smooth(.6, 2.4, q.z)) : 0; // ช่วงสะพานสูงกว่าเล็กน้อย ไล่ระดับเข้าหากัน
+    const main = smooth(9.2, 13.5, q.x), bridge = q.x < 9 ? smooth(-6.6, -4.6, q.z) * (1 - smooth(2.4, 4.2, q.z)) : 0; // ช่วงสะพานสูงกว่าเล็กน้อย ไล่ระดับเข้าหากัน
     return {
       x: q.x, z: q.z, nx: (b.z - a.z) / l, nz: -(b.x - a.x) / l, s, main, bridge,
-      w: lerp(2.1, 3.4, main), rise: lerp(lerp(.15, .2, main), .21, bridge), h: roadH(m * q.x, q.z),
+      w: lerp(lerp(2.1, Math.max(1.7, 9.85 - q.x), smooth(-8, -5, q.z)), 3.4, main), rise: lerp(lerp(.165, .2, main), .2, bridge), h: roadH(m * q.x, q.z),
     };
   });
 }
@@ -163,25 +183,25 @@ export function buildGround() {
     for (const e of [r, l]) { const lo = e === r ? 0 : e.length - 1, hi = e.length - 1 - lo; e[lo] = [e[lo][0], z0]; e[hi] = [e[hi][0], z1]; }
     return [...r, ...l];
   };
-  const PF = 3;
-  area(throat(-13.4, PF), .6, roadH, M.pave, 'พื้นคอนกรีตพิมพ์ลายพัด', { uv: 2.8 });
-  area(throat(-61, -13.4), 1, roadH, M.slab, 'ถนนคอนกรีตในหมู่บ้าน', { uv: 3 });
-  const far = [], near = (path, m) => path.filter((p) => p.z > PF && p.x > 8).map((p) => { const [x, z] = at(p, .1); return [m * x, z]; });
+  const PF = 3.95;
+  area(throat(JOINT - .1, PF), .6, roadH, M.pave, 'พื้นคอนกรีตพิมพ์ลายพัด', { uv: 2.8 });
+  area(throat(-61, JOINT - .1), 1, roadH, M.slab, 'ถนนคอนกรีตในหมู่บ้าน', { uv: 3 });
+  const far = [], near = (path, m) => path.filter((p) => p.z > PF && p.x > 7.5).map((p) => { const [x, z] = at(p, .1); return [m * x, z]; });
   for (let x = -X_END; x <= X_END; x += 1) far.push(offK(x, ROAD_W + .1));
   const nr = near(R, 1), nl = near(L, -1); nr[0][1] = PF; nl[0][1] = PF;
-  area([...nr, ...far.slice().reverse(), ...nl.slice().reverse()], 1, roadH, M.road, 'ถนนใหญ่ (แอสฟัลต์)', { uv: 4 });
-  const pf = edge(R, 1, PF, 4.9, -.02), pl = edge(L, -1, PF, 4.6, -.02).reverse();
+  area([...nr, ...far.slice().reverse(), ...nl.slice().reverse()], .5, roadH, M.road, 'ถนนใหญ่ (แอสฟัลต์)', { uv: 4 });
+  const pf = edge(R, 1, PF, 5.75, -.02), pl = edge(L, -1, PF, 5.9, -.02).reverse();
   area([...pf, ...pl], .6, (x, z) => roadH(x, z) + .008, M.patch, 'แอสฟัลต์ปะหน้าทางเข้า', { uv: 2 });
 
-  // แอสฟัลต์ปูทับด้านใน: หนา ~6 ซม. ขอบขรุขระ เว้นร่องข้างขอบทาง
-  const oh = (x, z) => roadH(x, z) + lerp(.012, .065, smooth(-12.2, -14, z));
-  const oz0 = (x) => -18.3 + x * .12, ov = [];
-  const re = R.filter((p) => p.z > oz0(6) && p.z < -12.4), le = L.filter((p) => p.z > oz0(-6) && p.z < -12.4);
+  // แอสฟัลต์ปูทับด้านใน: เป็นเนินสูงสุด ~15 ซม. ขอบขรุขระ เว้นร่องข้างขอบทาง
+  const oh = (x, z) => roadH(x, z) + hump(x, z);
+  const oz0 = (x) => -13.8 + x * .05, ov = [];
+  const re = R.filter((p) => p.z > oz0(6) && p.z < JOINT - .05), le = L.filter((p) => p.z > oz0(-6) && p.z < JOINT - .05);
   re.forEach((p) => { const [x, z] = at(p, -.2 - .06 * noise(p.s * 3, 1)); ov.push([x, z]); });
-  for (let x = 7.4; x > -7.4; x -= .25) ov.push([x, -12.3 + .3 * noise(x * .7, 3) + .1 * noise(x * 3, 5)]);
+  for (let x = 6; x > -5.4; x -= .25) ov.push([x, JOINT + .08 * noise(x * .7, 3) + .04 * noise(x * 3, 5)]);
   le.reverse().forEach((p) => { const [x, z] = at(p, -.2 - .06 * noise(p.s * 3, 9)); ov.push([-x, z]); });
-  for (let x = -5; x < 5; x += .25) ov.push([x, asphaltEnd(x)]);
-  area(ov, .6, oh, M.patch, 'แอสฟัลต์ปูทับ (หนา ~6 ซม.)', { uv: 2, skirt: .09 });
+  for (let x = -5.3; x < 5.9; x += .25) ov.push([x, asphaltEnd(x)]);
+  area(ov, .6, oh, M.patch, 'เนินแอสฟัลต์ปูทับ', { uv: 2, skirt: .04 });
 
   // รอยต่อแผ่นคอนกรีต + คานคอนกรีตคั่นลายพัด
   const strip = (x0, x1, z0, z1, mat, hf = roadH, y = .003) => {
@@ -190,9 +210,9 @@ export function buildGround() {
     add(pos, uv, idx, mat, '');
   };
   const band = M.plain.clone(); band.polygonOffset = true; band.polygonOffsetFactor = band.polygonOffsetUnits = -2; band.color.set(0xffffff);
-  for (const z of [.75, -9.9]) for (const m of [1, -1]) strip(m * 1.9, m * 8.3, z, z + .45, band);
-  for (let z = -22; z > -60; z -= 5) strip(-5.5, 5.5, z, z + .025, M.dark);
-  for (let z = -18.9; z > -60; z -= 1) strip(-.012, .012, z - 1, z, M.dark);
+  for (const z of [-1.3, -4.4]) for (const m of [1, -1]) strip(m * 1.9, m * (z < -4 ? 7.7 : 7.95), z, z + .42, band);
+  for (let z = -17; z > -60; z -= 5) strip(-5.7, 6.3, z, z + .025, M.dark);
+  for (let z = -14.2; z > -60; z -= 1) strip(-.012, .012, z - 1, z, M.dark);
 
   // เส้นจราจรเหลือง: เส้นขอบเว้นช่วงหน้าประตู, เส้นที่สองต่อเนื่อง, เส้นกลางคู่ประ
   const kline = (d, w, from, to, dash) => {
@@ -218,8 +238,8 @@ export function buildGround() {
   const kerbProf = (p) => [[0, p.h - .3], [0, p.h + p.rise - .025], [.03, p.h + p.rise], [.17, p.h + p.rise]];
   for (const [m, path] of sides) {
     const cut = (f) => { const r = []; path.forEach((p, i) => { if (f(p) || (i && f(path[i - 1]))) r.push(p); }); return r; };
-    const painted = (p) => p.z > -14.5 && p.x < 15;
-    ribbon(cut((p) => p.z <= -14.5), m, kerbProf, M.plain, 'ขอบทาง', 2);
+    const painted = (p) => p.z > -12 && p.x < 15;
+    ribbon(cut((p) => p.z <= -12), m, kerbProf, M.plain, 'ขอบทาง', 2);
     ribbon(cut(painted), m, kerbProf, M.kerbOrange, 'ขอบทางทาสีส้ม–ขาว', 2, .5);
     ribbon(cut((p) => p.x >= 15), m, kerbProf, M.plain, 'ขอบทาง', 2);
     const prof = (p) => { const a = [[.17, p.h + p.rise]]; for (let i = 0; i <= 10; i++) { const o = lerp(.19, p.w, i / 10); a.push([o, walkTop(p, o)]); } return a; };
@@ -227,13 +247,13 @@ export function buildGround() {
     ribbon(cut((p) => p.x >= 14), m, prof, M.grass, 'เนินหญ้าริมถนน', 3, 3);
     ribbon(path, m, (p) => [[p.w, walkTop(p, p.w)], [p.w, -1.6]], M.plain, '', 2, 2);
     // กำแพงกันดินเตี้ย เริ่มจากเสาราวสะพาน เลาะหลังเนินหญ้า
-    ribbon(cut((p) => p.z > 2.2 && p.x > 8.9), m, (p) => {
+    ribbon(cut((p) => p.z > 3.6 && p.x > 7.9), m, (p) => {
       const b = walkTop(p, p.w - .12), t = b + lerp(.36, .24, smooth(12, 30, p.x));
       return [[p.w - .14, b - .1], [p.w - .14, t], [p.w + .14, t], [p.w + .14, -.2]];
     }, M.plain, 'กำแพงกันดินเตี้ย', 2, 2);
 
     // ฝาท่อบนทางเท้าด้านใน
-    const lid = path.find((p) => p.z > -15.6);
+    const lid = path.find((p) => p.z > -11.6);
     for (const [o, c] of m > 0 ? [[.95, M.dark]] : [[.6, band], [1.25, band]]) {
       const seg = path.filter((p) => p.s >= lid.s && p.s <= lid.s + .85);
       ribbon(seg, m, (p) => [[o - .34, walkTop(p, o - .34) + .003], [o + .29, walkTop(p, o + .29) + .003]], c, '', 2, 2);
@@ -277,7 +297,7 @@ export function buildGround() {
   area([...back, [72, 100], [-72, 100]], 3, () => .3, M.terrain, 'สนามหญ้า', { uv: 3 });
 
   // ---------- เกาะกลางรอบป้อม ----------
-  const isl = islandPath(1.9, .25, -10.15, 1.25);
+  const isl = islandPath(1.95, 2.05, -6.2, 1.25);
   isl.forEach((p) => { p.h = roadH(p.x, p.z); p.rise = .19; });
   ribbon(isl, 1, (p) => kerbProf(p), M.kerbRed, 'ขอบเกาะกลาง ทาสีแดง–ขาว', 1.7, .5);
   area(isl.slice(0, -1).map((p) => at(p, .16)), .5, (x, z) => roadH(x, z) + .185, std({ map: T.concrete(0), vertexColors: true, color: 0xa39a88 }), 'เกาะกลาง', { uv: 2 });
@@ -302,8 +322,8 @@ export function buildGround() {
     }
     return best;
   }
-  const base = (x, z) => z > PF ? roadH(x, z) + .008 : z < -12.2 ? oh(x, z) : roadH(x, z); // ผิวเดิมก่อนถม
-  return { G, sample, R, L, isl, at, area, M, base, over: (x, z) => oh(x, z) - roadH(x, z) };
+  const base = (x, z) => z > PF ? roadH(x, z) + .008 : z < JOINT ? oh(x, z) : roadH(x, z); // ผิวเดิมก่อนถม
+  return { G, sample, R, L, isl, at, area, M, base, over: hump };
 }
 
 export function islandPath(hx, zf, zb, r) {

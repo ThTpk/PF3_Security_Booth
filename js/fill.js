@@ -1,19 +1,19 @@
 // ชั้นถมกันน้ำ: แกน s เริ่มห่างเส้นเหลืองเส้นใน 20 ซม. (s=0) ไปสิ้นสุดที่แนวตรงขนานหลังคา ซึ่งคลุมขอบนอกสุดของแอสฟัลต์เดิม
 // ความหนาที่จุดต่าง ๆ เชื่อมกันเป็นเส้นตรง และเทเต็มความกว้างจากขอบทางถึงขอบทาง ยกเว้นเกาะป้อม
 import * as THREE from 'three';
-import { K, offK, noise, smooth, ROAD_W, LINE_IN, asphaltEnd } from './ground.js';
+import { K, dK, offK, noise, smooth, ROAD_W, LINE_IN, asphaltEnd } from './ground.js';
 
 const GAP = LINE_IN - .065 - .2;                 // เส้นเหลืองหนา 13 ซม. วัด 20 ซม. จากขอบเส้น
-const start = (x) => K(x) + GAP * Math.hypot(1, x / 45);
+const start = (x) => K(x) + GAP * Math.hypot(1, dK(x));
 // A, B = แนวขอบหลังคาหน้า/หลัง ช่วงระหว่างนั้นตรงกับตำแหน่งจริง ส่วนหัวท้ายยืดหดตามขอบเขตที่กำหนด
-const A = 2.2, B = -10.6, Z0 = start(0), BACK = -20, LEN0 = Z0 - BACK; // BACK = แนวตรงขนานหลังคา ห่างแนวหลังคาหลัง 9.5 ม. คลุมขอบแอสฟัลต์เดิม และเหลือระยะลาดลงอย่างน้อย 1 ม.
+const A = 2.2, B = -6.4, Z0 = start(0), BACK = -15.8, LEN0 = Z0 - BACK; // BACK = แนวตรงขนานหลังคา ห่างแนวหลังคาหลัง 9.5 ม. คลุมขอบแอสฟัลต์เดิม และเหลือระยะลาดลงอย่างน้อย 1 ม.
 export const XE = 15.4, EXT = 2, MIN = .3, SMAX = LEN0 + EXT + .5;  // EXT = ขยายขอบเขตด้านหลังออกได้, MIN = ห่างแนวหลังคาอย่างน้อย
 export let LEN = LEN0;                            // ความยาวแกน s เพิ่มขึ้นเมื่อขยายขอบเขตด้านหลัง
 export const zOf = (s) => Z0 - s, sOfZ = (z) => Z0 - z;
 // แนวเริ่มต้นด้านหน้า: ห่างเส้นเหลือง 20 ซม. แล้วโค้งต่อออกไปชนขอบฟุตบาทที่ราว ±15.4 ม.
-const XC = 10.4, ZE = 6.72, frontZ = (x) => {
-  const a = Math.abs(x); if (a <= XC) return start(x);
-  const w = XE - XC, t = (a - XC) / w, z = start(XC), m = (start(XC) - start(XC - .02)) / .02 * w; if (t >= 1) return ZE;
+const XC = 10.4, frontZ = (x) => {
+  const a = Math.abs(x), S = Math.sign(x), ZE = K(S * XE) - .11; if (a <= XC) return start(x);
+  const w = XE - XC, t = (a - XC) / w, z = start(S * XC), m = (z - start(S * (XC - .02))) / .02 * w; if (t >= 1) return ZE;
   return (2 * t ** 3 - 3 * t * t + 1) * z + (t ** 3 - 2 * t * t + t) * m + (3 * t * t - 2 * t ** 3) * ZE;
 };
 export const limitZ = (front, x) => front ? frontZ(x) : BACK;
@@ -40,10 +40,10 @@ export function createFill(ground) {
   };
   const side = (x) => 1 - smooth(XE - 1, XE, Math.abs(x)); // ลบชายให้เสมอถนนที่ปลายสุดทั้งสองข้าง
   const thick = (x, z) => z > zF(x) + .004 || z < zB(x) - .004 ? 0 : profile(sOf(x, z)) * side(x);
-  // ส่วนที่ขยายพ้นขอบแอสฟัลต์เดิม (หนา ~6 ซม.) ปรับพื้นเป็นลิ่มให้ลาดเสมอถนนคอนกรีตที่ขอบใหม่
+  // ส่วนที่ขยายพ้นขอบแอสฟัลต์เดิม ปรับพื้นเป็นลิ่มให้ลาดเสมอถนนคอนกรีตที่ขอบใหม่
   const wedge = (x, z) => { const e = asphaltEnd(x), b = zB(x); return z < e - .02 && e - b > .05 ? ground.over(x, z) * Math.min(1, Math.max(0, (z - b) / (e - b))) : 0; };
   const base = (x, z) => z < asphaltEnd(x) - .02 ? ground.base(x, z) - ground.over(x, z) + wedge(x, z) : ground.base(x, z);
-  const top = (x, z) => { const t = thick(x, z); return base(x, z) + (t > .002 ? t : -.02); };
+  const top = (x, z) => { const t = thick(x, z); return base(x, z) + (t > .002 ? t : thick(x, z - .3) > .002 || thick(x, z + .3) > .002 ? t + .004 : -.02); }; // ปลายบางเรียบเสมอถนน ไม่จมเป็นรอยหยัก
 
   // ผืนถมแบ่งซีก ซ้าย/ขวา เพื่ออ้อมเกาะกลาง
   const mats = { asphalt: ground.M.patch.clone(), concrete: ground.M.slab.clone() };
@@ -86,7 +86,7 @@ export function createFill(ground) {
     rim = new THREE.Mesh(g, rimMats.asphalt); rim.userData = { name: 'ผิวที่ถม', mat: rimMats.asphalt, fr }; ground.G.add(rim); cells = null;
   }
   const edge = (front) => front ? [...shape[-1].front.slice().reverse(), ...shape[1].front] : [...shape[-1].back, ...shape[1].back.slice().reverse()];
-  const region = (front, roof) => { const c = (m) => shape[m].kerb.filter((p) => front ? p[1] >= roof : p[1] <= roof), r = c(1), l = c(-1); return front ? [...edge(true), ...r, ...l.reverse()] : [...edge(false), ...r.reverse(), ...l]; };
+  const region = (front, roof) => { const c = (m) => shape[m].kerb.filter((p) => front ? p[1] >= roof - .25 : p[1] <= roof + .25), r = c(1), l = c(-1); return front ? [...edge(true), ...r, ...l.reverse()] : [...edge(false), ...r.reverse(), ...l]; };
   function setBounds(front, back) { ins = [front, back].map((a) => a.map((p) => ({ ...p })).sort((p, q) => p.x - q.x)); LEN = Math.max(LEN0, Z0 - zB(0)); build(); }
   build();
 
@@ -100,7 +100,7 @@ export function createFill(ground) {
 
   // ปริมาตร: รวมเฉพาะส่วนที่อยู่ในขอบทางและนอกเกาะ (ตาราง 20 ซม.)
   const q = .2, grid = [];
-  for (let x = -XE + q / 2; x < XE; x += q) for (let z = -22.4; z < 9; z += q) { const g = raw(x, z); if (g && road.test(g.name) && !/หญ้า|ทางเท้า/.test(g.name)) grid.push([x, z]); }
+  for (let x = -XE + q / 2; x < XE; x += q) for (let z = -18.4; z < 10; z += q) { const g = raw(x, z); if (g && road.test(g.name) && !/หญ้า|ทางเท้า/.test(g.name)) grid.push([x, z]); }
 
   const waterMat = new THREE.MeshStandardMaterial({ color: 0x3d7ea6, transparent: true, opacity: .55, roughness: .08, metalness: .2, side: 2, depthWrite: false });
   function setWater(level, zStop) { // ผืนน้ำฝั่งถนน หยุดที่สันสูงสุด หรือไหลเข้าไปถึงด้านในถ้าน้ำสูงกว่าสัน

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { buildGround, K } from './ground.js';
+import { buildGround, K, dK } from './ground.js';
 import { buildStructures } from './structures.js';
 import { createDesigner } from './designer.js';
 
@@ -60,16 +60,16 @@ function setNight(on) {
 
 // ---------- มุมกล้อง ----------
 const feats = [
-  ['ป้อมยาม', [-5.2, 2.6, 3.2], [0, 1.7, -4.4], [0, 5.2, -5]],
-  ['ถนนเข้า–ออกทั้งสองฝั่ง', [0, 5, 16.5], [0, .3, -4], [-5, .5, -1.5]],
-  ['ไม้กั้นและกล้องอ่านป้ายทะเบียน', [-6.4, 2.1, -1.6], [-2.6, .8, -7.2], [-2.3, 1.5, -7.1]],
-  ['ฟุตบาททางเดิน', [-11.2, 2.3, 6.6], [-9, .1, -2.6], [-9.3, .6, -4]],
-  ['หลังคา เสาเหล็ก และฐานปูน', [6, .75, 2.1], [8.1, .5, -.1], [7.95, .75, .3]],
-  ['โค้งถนนหน้าหมู่บ้าน', [22, 17, 34], [-3, 0, 8], [0, .4, 11]],
+  ['ป้อมยาม', [-5.2, 2.6, 5], [0, 1.7, -2.2], [0, 5, -2.7]],
+  ['ถนนเข้า–ออกทั้งสองฝั่ง', [0, 5, 17.5], [0, .3, -2], [-5, .5, 0]],
+  ['ไม้กั้นและกล้องอ่านป้ายทะเบียน', [-6.4, 2.1, 1.6], [-2.4, .8, -3.6], [-2.3, 1.5, -3.5]],
+  ['ฟุตบาททางเดิน', [-10.9, 2.3, 8], [-8.8, .1, -1], [-8.9, .6, -1.6]],
+  ['หลังคา เสาเหล็ก และฐานปูน', [5.7, .75, 3.2], [7.8, .5, 1], [7.64, .75, 1.4]],
+  ['โค้งถนนหน้าหมู่บ้าน', [22, 17, 35], [-3, 0, 9], [0, .4, 12.4]],
 ];
 const shots = [
-  ['หน้าตรง', [0, 1.5, 17.1], [0, 1.9, 0], 82], ['โค้งซ้าย', [13.6, 1.7, 7.4], [-6, 1.9, 1.5], 67], ['โค้งขวา', [-12.6, 1.7, 7], [5, 1.4, 2.2], 67],
-  ['ฝั่งขาเข้า', [-7.4, 1.6, -18.6], [-1.6, 1.7, -3], 67], ['ฝั่งขาออก', [7, 1.6, -19], [1.6, 1.6, -3], 67], ['เสาและราว', [3.2, 1.6, 4.4], [-10, .7, 1.2], 36],
+  ['หน้าตรง', [0, 1.5, 18.2], [0, 1.9, 1], 82], ['โค้งซ้าย', [13.4, 1.7, 8.8], [-6, 1.9, 2.6], 67], ['โค้งขวา', [-12.4, 1.7, 9], [5, 1.4, 3.3], 67],
+  ['ฝั่งขาเข้า', [-7, 1.6, -14.6], [-1.6, 1.7, -1], 67], ['ฝั่งขาออก', [7, 1.6, -15], [1.6, 1.6, -1], 67], ['เสาและราว', [3.2, 1.6, 5.5], [-9.6, .7, 2.3], 36],
 ];
 let fly = null;
 function go(p, t, fov = 48) {
@@ -84,7 +84,7 @@ shots.forEach((s) => btn($('shots'), s[0], () => { go(s[1], s[2], s[3]); if (sma
 const tags = [], cm = (y) => { const c = Math.round(y * 100); return (c > 0 ? '+' : c < 0 ? '−' : '±') + Math.abs(c) + ' ซม.'; };
 const tag = (cls, html, pos, near) => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; $('labels').append(e); tags.push({ e, pos, near }); };
 feats.forEach((f, i) => tag('tag', `<b>${i + 1}</b>`, V(...f[3]), 90));
-const levels = [[-5, 5.2], [-5, -5], [-9.3, -4], [-9.3, 2.7], [5, -5], [9.3, -4], [-5, -14.8], [-5, -22], [-16, K(16) - 1.6], [18, K(18) - 1.6], [-13.4, -2.8], [-6, K(-6) + 7.3], [0, -8.4], [9.3, -11.8]];
+const levels = [[-5, 6.4], [-5, -1.6], [-8.9, -1.6], [-8.9, 3], [5, -1.6], [8.9, -1.6], [-4, -8.5], [-4, -11], [4, -11], [-4, -16.5], [-16, K(-16) - 1.6], [18, K(18) - 1.6], [-13.4, -1], [-6, K(-6) + 7.3], [0, -5.2], [7.4, -10]];
 levels.forEach(([x, z]) => { const y = ground.sample(x, z)?.y ?? 0; tag('lvl', cm(y), V(x, y, z), 26); tags.at(-1).xz = [x, z]; });
 const refreshLevels = () => tags.forEach((t) => { if (t.xz) { t.pos.y = ground.sample(...t.xz)?.y ?? 0; t.e.textContent = cm(t.pos.y); } });
 const v = V(0, 0, 0);
@@ -98,10 +98,10 @@ function placeTags() {
 }
 
 // ---------- รูปตัด ----------
-const cx = -21, cs = 42 / 90, cl = Math.hypot(1, cs), cut3 = (u) => [cx + cs / cl * u, K(cx) + u / cl]; // ตั้งฉากกับแนวโค้ง
+const cx = -21, cs = dK(cx), cl = Math.hypot(1, cs), cut3 = (u) => [cx - cs / cl * u, K(cx) + u / cl]; // ตั้งฉากกับแนวโค้ง
 const cuts = [
-  { name: 'ก–ก′ ขวางประตู', from: -16, to: 16, at: (u) => [u, -3.6], marks: [[-13.4, 'คูน้ำ'], [-9.3, 'ฟุตบาท'], [-5, 'เลนเข้า'], [0, 'เกาะป้อม'], [5, 'เลนออก'], [9.3, 'ฟุตบาท'], [13.4, 'คูน้ำ']] },
-  { name: 'ข–ข′ ตามเลนเข้า', from: -20.5, to: 26, at: (u) => [-5, -u], marks: [[-19, 'ฝั่งตรงข้าม'], [-11.8, 'กลางถนนใหญ่'], [-4.8, 'ริมถนน'], [5, 'สันประตู'], [14.8, 'แอสฟัลต์ปูทับ'], [22, 'ถนนใน']] },
+  { name: 'ก–ก′ ขวางประตู', from: -16, to: 16, at: (u) => [u, -1.6], marks: [[-13.4, 'คูน้ำ'], [-9.3, 'ฟุตบาท'], [-5, 'เลนเข้า'], [0, 'เกาะป้อม'], [5, 'เลนออก'], [9.3, 'ฟุตบาท'], [13.4, 'คูน้ำ']] },
+  { name: 'ข–ข′ ตามเลนเข้า', from: -22, to: 22, at: (u) => [-4, -u], marks: [[-21, 'ฝั่งตรงข้าม'], [-13.4, 'กลางถนนใหญ่'], [-6.1, 'ริมถนน'], [-1, 'สันประตู'], [8.2, 'แอ่ง'], [11, 'สันเนิน'], [18, 'ถนนใน']] },
   { name: 'ค–ค′ ขวางโค้งถนน', from: 17, to: -14, at: cut3, marks: [[16.2, 'ทางเท้าตรงข้าม'], [7.3, 'กลางถนน'], [.25, 'ริมถนน'], [-1.5, 'เนินหญ้า'], [-3.4, 'กำแพง'], [-8.8, 'คูน้ำ']] },
 ];
 const kind = (n) => n.replace(/ หนา .*/, ''); // ผิวถมที่หนาต่างกันนับเป็นผืนเดียว
@@ -117,7 +117,7 @@ design = createDesigner(ground, S, {
   onShow(on) { $('showfill').checked = on; },
   onChange() { $('showfill').disabled = !design.any; $('fillnote').textContent = design.any ? 'ปรับความหนาแต่ละจุดได้' : 'ยังไม่ได้ใส่ความหนา'; ground.G.children.forEach((m) => { if (tinted && m.userData.mat) m.material = tintMat; }); setK(k); refreshLevels(); if (cur === FILL) fillLine(); else drawSection(); drawBar(); },
   onActive(z) { barZ = z; drawBar(); },
-  onView(i) { if (i === 1) go([0, 20, 13.5], [0, 0, 9.5]); else if (i === 2) go([0, 24, -9.5], [0, 0, -13.5]); },
+  onView(i) { if (i === 1) go([0, 20, 14.5], [0, 0, 10.5]); else if (i === 2) go([0, 24, -5.5], [0, 0, -9.5]); },
 });
 $('section').append(design.el);
 function drawBar() { // เส้นขวางถนนใน 3D ตรงกับจุดที่กำลังแก้
@@ -126,7 +126,7 @@ function drawBar() { // เส้นขวางถนนใน 3D ตรงก�
   else for (let x = -12; x <= 12; x += .1) { const s = ground.sample(x, barZ); if (s) p.push(x, s.y * k + .02, barZ); }
   bar.geometry.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); bar.geometry.computeBoundingSphere();
 }
-function fillLine() { data = []; for (let z = 5.3; z > -22; z -= .05) { const s = ground.sample(-5, z); if (s) data.push({ x: -5, z, y: s.y }); } updateCut(); }
+function fillLine() { data = []; for (let z = 6.6; z > -18; z -= .05) { const s = ground.sample(-5, z); if (s) data.push({ x: -5, z, y: s.y }); } updateCut(); }
 function showSection(i) { cur = i; document.body.classList.toggle('filling', i === FILL); drawSection(); drawBar(); }
 function drawSection() {
   tb.forEach((b, i) => b.setAttribute('aria-pressed', i === cur));

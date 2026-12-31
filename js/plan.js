@@ -39,7 +39,7 @@ export function createPlan({ front, ground, fill, M, pts: get, change, onSelect 
   const values = () => el.querySelectorAll('.pt').forEach((c, i) => { const p = get()[i]; c.querySelector('.px').value = (p.x + half).toFixed(1); c.querySelector('.py').value = yOf(p).toFixed(2); });
 
   function draw() {
-    const cw = q('.fscroll').clientWidth || 900, L = 44, R = 14, top = 10, span = 2 * half + .6, z0 = front ? roof - .9 : roof - 11.9, z1 = front ? roof + 6.2 : roof + .9;
+    const cw = q('.fscroll').clientWidth || 900, L = 44, R = 14, top = 10, span = 2 * half + .6, z0 = front ? roof - .9 : roof - 11.9, z1 = front ? roof + 7 : roof + .9;
     const k = front ? Math.min(34, (Math.max(560, cw) - L - R) / span) : 23, W = L + R + span * k, H = top + (z1 - z0) * k + 38, bot = H - 38;
     const X = (x) => L + (x + half + .3) * k, Y = (z) => top + (z - z0) * k, P = (a) => a.map(([x, z]) => `${X(x).toFixed(1)},${Y(z).toFixed(1)}`).join(' '); geo = { W, H, L, R, top, bot, X, Y, k, z0 };
     const id = front ? 'pf' : 'pb', xs = Array.from({ length: 101 }, (_, i) => -half + 2 * half * i / 100);
@@ -51,7 +51,7 @@ export function createPlan({ front, ground, fill, M, pts: get, change, onSelect 
     }
     if (front) g += `<polyline points="${P(xs.map((x) => offK(x * 1.1, LINE_IN)))}" fill="none" stroke="#d9ac45" stroke-width="${.13 * k}"/>`;
     g += `<rect x="${X(-9.4)}" y="${front ? top : Y(roof)}" width="${18.8 * k}" height="${.9 * k}" fill="var(--roof)"/><text x="${X(0)}" y="${(front ? top : Y(roof)) + .45 * k + 4}" text-anchor="middle" style="fill:var(--paper)">แนวหลังคาด้าน${side}ป้อม</text>`;
-    const yT = Math.floor(front ? 6 : 11);
+    const yT = Math.floor(front ? 7 : 11);
     for (let y = 1; y <= yT; y++) g += `<line x1="${L}" x2="${W - R}" y1="${Y(zAt(y))}" y2="${Y(zAt(y))}" stroke="var(--ink)" stroke-opacity=".13"/>`;
     g += `<polyline points="${P((front ? xs : xs.filter((x) => Math.abs(x) < 5.6)).map((x) => [x, front ? limitZ(true, x) : asphaltEnd(x)]))}" fill="none" stroke="var(--ink)" stroke-width="1.2" stroke-dasharray="5 4"/><polyline points="${P(fill.edge(front))}" fill="none" stroke="#ff2e63" stroke-width="2.5"/>`;
     g += `<text class="h" x="${X(0)}" y="${front ? bot - 8 : top + 16}" text-anchor="middle">${front ? 'ถนนหน้าหมู่บ้าน' : 'ในหมู่บ้าน'}</text></g>`;
