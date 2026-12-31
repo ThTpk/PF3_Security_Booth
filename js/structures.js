@@ -101,13 +101,13 @@ export function buildStructures(ground) {
 
   // ================= พุ่มไม้ กระสอบทราย ไฟประดับ =================
   const garden = new THREE.Group(); root.add(garden);
-  const hedge = (zf, zb) => {
-    const cr = Math.min(1.05, (zf - zb) / 2 - .02), path = islandPath(1.7, zf, zb, cr), sh = new THREE.Shape(); path.forEach((p, i) => i ? sh.lineTo(p.x, -p.z) : sh.moveTo(p.x, -p.z));
+  const hedge = (zf, zb, bf, bb) => {
+    const path = islandPath(1.72, zf, zb, bf, bb), sh = new THREE.Shape(); path.forEach((p, i) => i ? sh.lineTo(p.x, -p.z) : sh.moveTo(p.x, -p.z));
     const geo = new THREE.ExtrudeGeometry(sh, { depth: .56, bevelEnabled: true, bevelSize: .06, bevelThickness: .06, bevelSegments: 2, curveSegments: 4 }); geo.rotateX(-Math.PI / 2);
     const m = new THREE.Mesh(geo, mat.hedge); m.castShadow = m.receiveShadow = true; const g = grp(m);
     const n = 2600, im = new THREE.InstancedMesh(new THREE.PlaneGeometry(.17, .17), leafMat, n), M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), cz = (zf + zb) / 2, hz = (zf - zb) / 2;
     for (let i = 0; i < n; i++) {
-      let x, y, z; if (i % 2) { x = T.rr(-1.6, 1.6); z = T.rr(-hz, hz) * .97; const cx = Math.abs(x) - (1.66 - cr), cc = Math.abs(z) - (hz - cr); if (cx > 0 && cc > 0 && Math.hypot(cx, cc) > cr) { x *= .7; z *= .7; } y = .67; z += cz; }
+      let x, y, z; if (i % 2) { x = T.rr(-1.6, 1.6); z = T.rr(-hz, hz) * .97; const w = z + cz, v = w > zf - bf ? (w - zf + bf) / bf : w < zb + bb ? (zb + bb - w) / bb : 0; x *= Math.sqrt(Math.max(0, 1 - v * v)); y = .67; z += cz; }
       else { const p = path[(T.rnd() * path.length) | 0]; x = p.x - p.nx * .07; z = p.z - p.nz * .07; y = T.rr(.02, .66); }
       q.setFromEuler(new THREE.Euler(T.rr(-1.2, 1.2), T.rr(0, 6), T.rr(-1, 1))); im.setMatrixAt(i, M4.compose(V(x, y, z), q, V(1, 1, 1).multiplyScalar(T.rr(.7, 1.3))));
     }
@@ -116,13 +116,13 @@ export function buildStructures(ground) {
     path.forEach((p, i) => { if (i % 2) return; const c = i / 2 % 5 | 0, b = new THREE.Mesh(new THREE.SphereGeometry(.022, 6, 5), per[c]); b.position.set(p.x - p.nx * .13, .42 + .09 * Math.sin(i * .9), p.z - p.nz * .13); g.add(b); if (i % 4 === 0) glowAt(g, b.position.x - p.nx * .03, b.position.y, b.position.z - p.nz * .03, .26, cols[c]); });
   };
   const leafMat = new THREE.MeshStandardMaterial({ map: T.leafCard(), alphaTest: .4, side: 2, roughness: .9 });
-  hedge(1.8, -.72); hedge(-4.68, -5.98);
+  hedge(1.36, -.72, 1.6, .3); hedge(-4.68, -5.92, .1, 1.1);
   const bagGeo = new THREE.SphereGeometry(1, 12, 8); { const p = bagGeo.attributes.position; for (let i = 0; i < p.count; i++) { const f = (v, k) => Math.sign(v) * Math.abs(v) ** k; p.setXYZ(i, f(p.getX(i), .55) * .29, f(p.getY(i), .75) * .085, f(p.getZ(i), .6) * .16); } bagGeo.computeVertexNormals(); }
   const bags = ground.isl.filter((p) => p.z > -.8), bagG = new THREE.Group(), bm = [0xb9bfae, 0xcfcbb8, 0xa9b1a4, 0xc4b27a].map((c) => std(c, { roughness: .9 }));
   const total = bags.length;
-  for (let l = 0; l < 3; l++) for (let i = 0, last = -9; i < total; i++) {
-    const p = bags[i]; if (i && Math.abs(p.s - last) < .5) continue; last = p.s; const o = .17 - l * .09, x = p.x - p.nx * o, z = p.z - p.nz * o;
-    if (Math.hypot(Math.abs(x) - 1.2, z - 1.4) < .3) continue;
+  for (const [out, l] of [[.5, 0], [.46, 1], [.2, 0], [.18, 1], [.15, 2]]) for (let i = 0, last = -9; i < total; i++) { // กระสอบวางบนถนนรอบหัวเกาะ เว้นรอบเสา
+    const p = bags[i]; if (i && Math.abs(p.s - last) < .34) continue; if (out > .4 && p.z < .3) continue; last = p.s; const o = out, x = p.x - p.nx * o, z = p.z - p.nz * o;
+    if (Math.abs(x - (x < 0 ? -1.22 : 1.01)) < .32 && Math.abs(z - 1.45) < .24) continue;
     const b = new THREE.Mesh(bagGeo, bm[(T.rnd() * 4) | 0]); b.position.set(x, roadH(x, z) + .085 + l * .15, z); b.rotation.set(T.rr(-.1, .1), Math.atan2(p.nx, p.nz) + T.rr(-.15, .15), T.rr(-.06, .06)); b.castShadow = b.receiveShadow = true; bagG.add(b);
   }
   lifts.push([bagG, .1]); garden.add(bagG);
@@ -130,14 +130,14 @@ export function buildStructures(ground) {
   // ================= 5. หลังคาเหล็ก + เสา + ฐานปูน =================
   const canopy = new THREE.Group(); parts.canopy = canopy; root.add(canopy);
   const roofG = new THREE.Group(); parts.roof = roofG; canopy.add(roofG);
-  const ZF = 1.4, ZB = -5.9, SL = .048, top = (z) => 5.69 + (z - ZB) * SL; // ขนาดและตำแหน่งเสาวัดจากสแกน // ลาดลงด้านในหมู่บ้าน
-  const base = .16, zE = [ZF + .735, ZB - .2], xE = 9.6;
+  const ZF = 1.45, ZB = -5.95, SL = .048, top = (z) => 5.69 + (z - ZB) * SL; // ขนาดและตำแหน่งเสาวัดจากสแกน // ลาดลงด้านในหมู่บ้าน
+  const base = .16, zE = [ZF + .685, ZB - .15], xE = 9.6;
   const cols = [];
-  for (const m of [1, -1]) cols.push([m > 0 ? 7.64 : -7.56, ZF, 'c'], [m * 1.13, ZF, 'm'], [m * 1.08, ZB, 'm', 1], [m > 0 ? 7.41 : -6.8, ZB, 'c', 1]);
+  for (const m of [1, -1]) cols.push(...(m > 0 ? [[7.63, 1.52, 'c'], [1.01, ZF, 'm'], [1.15, ZB, 'm', 1], [7.38, -5.68, 'c', 1]] : [[-7.62, 1.35, 'c'], [-1.22, ZF, 'm'], [-1.07, ZB, 'm', 1], [-6.7, -5.8, 'c', 1]])); // เทียบรูปถ่าย: ทุกต้นตั้งบนผิวถนน เสามุมชิดขอบทาง เสากลางชิดนอกขอบเกาะ
   for (const [x, z, kind, back] of cols) {
-    const y = kind === 'c' ? gy(x, z) : roadH(x, z), h = top(z) + base - y - .1, g = new THREE.Group(), fh = kind === 'c' ? .14 : .2;
+    const y = roadH(x, z), h = top(z) + base - y - .1, g = new THREE.Group(), fh = kind === 'c' ? .14 : .2;
     // ฐานปูนยื่นพ้นพื้น + แผ่นเพลท + น็อต
-    g.add(box(kind === 'c' ? .5 : .42, fh + .3, kind === 'c' ? .78 : .42, mat.conc, 0, fh / 2 - .15, 0));
+    g.add(box(kind === 'c' ? .5 : .42, fh + .3, kind === 'c' ? .78 : .42, mat.conc, kind === 'c' ? Math.sign(x) * .04 : 0, fh / 2 - .15, 0));
     g.add(box(.26, .015, kind === 'c' ? .62 : .3, mat.steel, 0, fh + .008, 0));
     for (const a of [1, -1]) for (const b of [1, -1]) g.add(cyl(.013, .013, .05, mat.alu, a * .1, fh + .03, b * (kind === 'c' ? .27 : .12), 6));
     if (kind === 'c') for (const dz of [-.21, 0, .21]) g.add(box(.15, h - fh, .1, mat.steel, 0, fh + (h - fh) / 2, dz)); // เสามุม: เหล็กกล่องสามท่อนเรียงกัน
@@ -282,6 +282,6 @@ export function buildStructures(ground) {
   // ================= คน 1.70 ม. เทียบสเกล =================
   { const skin = std(0xc79a78), c = std(0x2b3a55), g = grp(cyl(.075, .06, .8, c, -.09, .42, 0), cyl(.075, .06, .8, c, .09, .42, 0), new THREE.Mesh(new THREE.CapsuleGeometry(.155, .36, 6, 16).translate(0, 1.14, 0), std(0xdfe3e6)), cyl(.045, .04, .58, skin, -.23, 1.1, 0), cyl(.045, .04, .58, skin, .23, 1.1, 0)); const h = new THREE.Mesh(new THREE.SphereGeometry(.115, 16, 12), skin); h.position.y = 1.585; h.castShadow = true; g.add(h); put(g, -8.9, .4, undefined, props); }
 
-  const marks = { roofF: zE[0] + .065, roofB: zE[1] - .2, colF: ZF, colB: ZB, boothF: BZ + HB, boothB: BZ - HB, islF: 2.05, islB: -6.2, barriers: [-1.9, -3.5], colBase: .14, floor: booth.position.y + .1, roofH: Y(ZB) - .1 };
+  const marks = { roofF: zE[0] + .065, roofB: zE[1] - .2, colF: ZF, colB: ZB, boothF: BZ + HB, boothB: BZ - HB, islF: 1.5, islB: -6.05, barriers: [-1.9, -3.5], colBase: .14, floor: booth.position.y + .1, roofH: Y(ZB) - .1 };
   return { root, lifts, lights, emissive, arms, parts, marks };
 }

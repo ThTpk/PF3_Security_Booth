@@ -52,8 +52,8 @@ export function hump(x, z) { // ปลายด้านในเลื่อน
 
 // ---------- แนวขอบทางเท้าแต่ละฝั่ง (วัดจากสแกน คิดเป็นฝั่งขวา แล้วกลับด้านด้วย m) ----------
 const KERB = {
-  1: [[6.35, -62], [6.35, -40], [6.35, -21], [6.4, -14], [6.35, -10], [6.36, -8.3], [6.55, -7.5], [6.9, -6.9], [7.3, -6.1], [7.65, -5.5], [8.05, -4.9], [8.24, -4.1], [8.18, -3], [8, -1], [7.9, .8], [7.84, 2.5], [7.92, 3.6], [8.18, 4.32], [8.61, 5.12], [9.35, 5.8], [10.6, 6.2]],
-  '-1': [[5.75, -62], [5.75, -40], [5.75, -21], [5.7, -14], [5.75, -9.5], [5.8, -8], [6.1, -7], [6.45, -6.2], [7.05, -5.5], [7.7, -4.3], [8, -3.2], [8.04, -1.5], [8.02, 1], [8.05, 3.3], [8.12, 3.93], [8.35, 4.58], [8.73, 5.42], [9.3, 6.2], [10.3, 6.85]],
+  1: [[6.35, -62], [6.35, -40], [6.35, -21], [6.4, -14], [6.35, -10], [6.36, -8.3], [6.5, -7.4], [6.88, -6.78], [7.18, -6.37], [7.5, -5.95], [7.79, -5.55], [8.04, -5.1], [8.24, -4.3], [8.18, -3], [8, -1], [7.9, .8], [7.84, 2.5], [7.92, 3.6], [8.18, 4.32], [8.61, 5.12], [9.35, 5.8], [10.6, 6.2]],
+  '-1': [[5.75, -62], [5.75, -40], [5.75, -21], [5.7, -14], [5.75, -9.5], [5.84, -8], [6.22, -7], [6.58, -6.4], [6.97, -5.8], [7.42, -5], [7.76, -4.2], [8, -3.2], [8.04, -1.5], [8.02, 1], [8.05, 3.3], [8.12, 3.93], [8.35, 4.58], [8.73, 5.42], [9.3, 6.2], [10.3, 6.85]],
 };
 export function sidePath(m) {
   const k = (x) => K(m * x);
@@ -297,7 +297,7 @@ export function buildGround() {
   area([...back, [72, 100], [-72, 100]], 3, () => .3, M.terrain, 'สนามหญ้า', { uv: 3 });
 
   // ---------- เกาะกลางรอบป้อม ----------
-  const isl = islandPath(1.95, 2.05, -6.2, 1.25);
+  const isl = islandPath(1.95, 1.5, -6.05, 2.6, 1.6);
   isl.forEach((p) => { p.h = roadH(p.x, p.z); p.rise = .19; });
   ribbon(isl, 1, (p) => kerbProf(p), M.kerbRed, 'ขอบเกาะกลาง ทาสีแดง–ขาว', 1.7, .5);
   area(isl.slice(0, -1).map((p) => at(p, .16)), .5, (x, z) => roadH(x, z) + .185, std({ map: T.concrete(0), vertexColors: true, color: 0xa39a88 }), 'เกาะกลาง', { uv: 2 });
@@ -326,11 +326,12 @@ export function buildGround() {
   return { G, sample, R, L, isl, at, area, M, base, over: hump };
 }
 
-export function islandPath(hx, zf, zb, r) {
-  const pts = [], arc = (cx, cz, a0) => { for (let i = 0; i <= 14; i++) { const a = a0 + i / 14 * Math.PI / 2; pts.push([cx + r * Math.cos(a), cz + r * Math.sin(a)]); } };
+// เกาะหัวท้ายมนเป็นครึ่งวงรี: bf, bb = ความลึกของส่วนโค้งด้านหน้า/หลัง
+export function islandPath(hx, zf, zb, bf, bb) {
+  const pts = [], arc = (cz, b, a0) => { for (let i = 0; i <= 18; i++) { const a = a0 + i / 18 * Math.PI / 2; pts.push([hx * Math.cos(a), cz + b * Math.sin(a)]); } };
   const line = (x0, z0, x1, z1) => { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / .3); for (let i = 1; i < n; i++) pts.push([lerp(x0, x1, i / n), lerp(z0, z1, i / n)]); };
-  arc(hx - r, zf - r, 0); line(hx - r, zf, -hx + r, zf); arc(-hx + r, zf - r, Math.PI / 2); line(-hx, zf - r, -hx, zb + r);
-  arc(-hx + r, zb + r, Math.PI); line(-hx + r, zb, hx - r, zb); arc(hx - r, zb + r, Math.PI * 1.5); line(hx, zb + r, hx, zf - r);
+  arc(zf - bf, bf, 0); pts.pop(); arc(zf - bf, bf, Math.PI / 2); line(-hx, zf - bf, -hx, zb + bb);
+  arc(zb + bb, bb, Math.PI); pts.pop(); arc(zb + bb, bb, Math.PI * 1.5); line(hx, zb + bb, hx, zf - bf);
   pts.push(pts[0]);
   const n = pts.length - 1; let s = 0;
   return pts.map(([x, z], i) => {
